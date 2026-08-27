@@ -83,6 +83,15 @@ The build itself is the handoff, not part of this map.
   framework breakage. Two new items surfaced: pin `google-adk==2.1.0` explicitly
   (`SequentialAgent`/`LoopAgent` are deprecated in it, used throughout); `config.py` hard-
   requires a `DEEPSEEK_API_KEY` specifically — our one confirmed key is Qwen, not DeepSeek.
+- **Qwen key detail (27 Aug):** it's a direct Alibaba MaaS gateway key (OpenAI-compatible,
+  not the public DashScope endpoint) — `.env.example` has the base URL and model slugs.
+  Operator reports the same gateway/key also serves a DeepSeek model, which would resolve
+  the DEEPSEEK_API_KEY gap above **without a second registration** — but it is not a
+  drop-in env swap: AOI-agent's `config.py` calls LiteLLM's built-in `deepseek/` provider,
+  which always targets `api.deepseek.com` and would reject this key. Using the gateway for
+  both means repointing `config.py`'s `MODEL`/`MODEL_PRO` at a custom OpenAI-compatible
+  endpoint during the Block 5 port (see `.env.example`'s DeepSeek section for the two
+  options). Get the exact DeepSeek model slug on the gateway before committing to this.
 
 ## Not yet specified
 
