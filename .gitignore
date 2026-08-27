@@ -1,0 +1,28 @@
+# Data — large, redistributable from source (see kuairand-starter-kit/README.md)
+kuairand-starter-kit/KuaiRand-Pure/
+kuairand-starter-kit/KuaiRand-Pure.tar.gz
+kuairand-starter-kit/__pycache__/
+*.pyc
+
+# Reference PDFs — large, not source we edit
+*.pdf
+
+# Editor backup files created by hand
+*.bak
+
+# External repo we clone in for reuse assessment — not our code, not committed
+AOI-agent/
+
+# OS cruft
+.DS_Store
+
+# Python
+__pycache__/
+*.egg-info/
+.venv/
+venv/
+
+# Run artifacts (populated once the harness/chassis exist)
+runs/
+ledger/
+*.log
