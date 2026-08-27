@@ -13,6 +13,10 @@ kuairand-starter-kit/__pycache__/
 # External repo we clone in for reuse assessment — not our code, not committed
 AOI-agent/
 
+# Secrets — real keys live only in .env, never committed
+.env
+.env.local
+
 # OS cruft
 .DS_Store
 
