@@ -16,6 +16,9 @@ AOI-agent/
 # OS cruft
 .DS_Store
 
+# Claude Code local session state
+.claude/
+
 # Python
 __pycache__/
 *.egg-info/

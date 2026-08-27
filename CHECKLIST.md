@@ -60,8 +60,17 @@ your control, which is why they come first.
 
 - [ ] **Fix T−12h on an actual clock** (M9) — deadline minus 12h. Write it in the plan header.
       Freeze at T−6h + a ≤6h final run is where the number comes from
-- [ ] Re-pull the problem statement and **diff it** against our copy — ours is stale and it
-      has already cost two revisions of argument
+- [x] Re-pull the problem statement and **diff it** against our copy — ours is stale and it
+      has already cost two revisions of argument. **Diffed, not stale:** the local PDF's own
+      footer says *"Problem Statement last updated: 26 August 2026, 6:33PM"*; our copy was
+      captured 27 Aug (after that update). Ran a full text diff against every claim in
+      `00-constraints.md`/`PRD.md` (label = `long_view` vs prose's `click`, GAUC+nDCG@5 vs
+      prose's NDCG@10/Recall@50, the two contradictory final-submission-selection sentences
+      in §2.2 vs §2.6, judging weights 35/20/20/15/10, `random`/`pop`/`fm` baseline numbers) —
+      **no new contradictions found**, all already tracked in `01-webinar-questions.md`.
+      Caveat: this is a diff against the local file's own claimed freshness, not a live
+      re-fetch — no Feishu/Devpost URL for the doc is recorded anywhere in the repo, so an
+      actual re-pull needs that link from the operator
 - [ ] Webinar (28 Aug, 14:00–14:45 SGT) — five questions, in priority order:
   - [ ] **O2 — compute budget.** Wall-clock? GPU-hours? Token cap? Iteration cap? ("TBD" today)
   - [ ] **O3 — intervention counting.** Does a `seek_help` the agent raised itself count against us?
@@ -74,9 +83,11 @@ your control, which is why they come first.
 - [ ] **Register 3+ more free LLM providers** (M11). Confirmed state: **one Qwen key**, against
       a plan written for 15–20 pooled quotas. Groq · Cerebras · Gemini · OpenRouter ·
       GitHub Models · Trae. ~40 min, free, no card. Signup can gate on phone/email verification
-- [ ] **Clone AOI-agent and actually execute it** (M10). Owner's read: *"exists but may not run."*
-      You need this answer **before** P2 starts, not during it
-- [ ] `git init` + initial commit (map, spec, tickets, plan) — `/implement` commits to the
+- [x] **Clone AOI-agent and actually execute it** (M10). Owner's read: *"exists but may not run."*
+      You need this answer **before** P2 starts, not during it — **answered: it runs.** Full
+      venv install + `pytest -q` → 247 passed, 0 failed. See
+      [`.scratch/track2-mle-star/issues/19-aoi-agent-execution-check.md`](.scratch/track2-mle-star/issues/19-aoi-agent-execution-check.md)
+- [x] `git init` + initial commit (map, spec, tickets, plan) — `/implement` commits to the
       current branch and will not create one
 
 **P0 exit:** T−12h is on the wall, the statement is diffed, ≥4 provider keys exist, and you

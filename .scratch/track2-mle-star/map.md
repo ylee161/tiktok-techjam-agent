@@ -76,6 +76,13 @@ The build itself is the handoff, not part of this map.
   instrument) have no dependencies and run in parallel; S2 (the agent) needs both; S3 (run
   + story) needs S2. Full graph and hour estimates in §10. S1's exit gate is gate 2 —
   never carry an unresolved spine into S2.
+- [AOI-agent execution check](issues/19-aoi-agent-execution-check.md) — **M10 answered: it
+  runs.** Full venv + `mle_star_agent/requirements.txt` install, then `python -m pytest -q`
+  → 247 passed, 0 failed on this M4 machine. Import chain (all four phases, checkpointing,
+  guards, retry_loop) is clean; the 90-min Block 5 time-box risk is domain retargeting, not
+  framework breakage. Two new items surfaced: pin `google-adk==2.1.0` explicitly
+  (`SequentialAgent`/`LoopAgent` are deprecated in it, used throughout); `config.py` hard-
+  requires a `DEEPSEEK_API_KEY` specifically — our one confirmed key is Qwen, not DeepSeek.
 
 ## Not yet specified
 
