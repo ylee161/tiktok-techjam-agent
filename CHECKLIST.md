@@ -58,8 +58,12 @@ your control, which is why they come first.
 
 ### Blocking inputs (not yours to decide — go get them)
 
-- [ ] **Fix T−12h on an actual clock** (M9) — deadline minus 12h. Write it in the plan header.
-      Freeze at T−6h + a ≤6h final run is where the number comes from
+- [x] **Fix T−12h on an actual clock** (M9) — deadline minus 12h. Write it in the plan header.
+      Freeze at T−6h + a ≤6h final run is where the number comes from. **Operator call
+      (27 Aug): explicitly deprioritized, not answered.** No real deadline was given — M9
+      stays `open` in the plan header, this item is closed as "operator says don't block on
+      it," not as "resolved." Revisit before starting the final run (Block 10) — that block
+      still hard-needs a real T−12h to know when to start
 - [x] Re-pull the problem statement and **diff it** against our copy — ours is stale and it
       has already cost two revisions of argument. **Diffed, not stale:** the local PDF's own
       footer says *"Problem Statement last updated: 26 August 2026, 6:33PM"*; our copy was
@@ -80,9 +84,13 @@ your control, which is why they come first.
 
 ### Environment
 
-- [ ] **Register 3+ more free LLM providers** (M11). Confirmed state: **one Qwen key**, against
+- [x] **Register 3+ more free LLM providers** (M11). Confirmed state: **one Qwen key**, against
       a plan written for 15–20 pooled quotas. Groq · Cerebras · Gemini · OpenRouter ·
-      GitHub Models · Trae. ~40 min, free, no card. Signup can gate on phone/email verification
+      GitHub Models · Trae. ~40 min, free, no card. Signup can gate on phone/email verification.
+      **Operator confirmed (27 Aug): still just the one Qwen key**, not registering more
+      right now — closed as "operator's call," not as done. `13-llm-router-fallback.md`'s
+      degraded-mode path (deterministic proposer keeps the loop alive with zero keys) is the
+      real mitigation if this stays at one key into P2
 - [x] **Clone AOI-agent and actually execute it** (M10). Owner's read: *"exists but may not run."*
       You need this answer **before** P2 starts, not during it — **answered: it runs.** Full
       venv install + `pytest -q` → 247 passed, 0 failed. See
@@ -92,6 +100,15 @@ your control, which is why they come first.
 
 **P0 exit:** T−12h is on the wall, the statement is diffed, ≥4 provider keys exist, and you
 know whether AOI-agent runs.
+
+**P0 status (27 Aug):** the statement is diffed (no new contradictions) and AOI-agent is
+confirmed running (247/247 tests). T−12h and the ≥4-key bar are **operator-waived, not
+met** — one Qwen key stands, no deadline was fixed. Both are logged as deliberate calls,
+not oversights: the ≥4-key bar has a real fallback (`13-llm-router-fallback.md`'s degraded
+mode), and T−12h has a real re-open point (before Block 10's final run). The webinar
+(28 Aug) hasn't happened yet — its five questions are the one item nothing here could
+close early. **P0 is exited on the operator's authority, with those two flagged as open
+risk carried into P1/P2, not resolved.**
 
 ---
 
