@@ -207,6 +207,36 @@ def score_unbiased(model, encode_fn, data_dir):
     return ev.evaluate(users, y, model.predict(X))['primary']
 
 
+# --------------------------------------------------------------------- #17: agent-authored model
+def _run_fold_agent_model(score_fn, train_rows, score_rows, seed):
+    """Extension point for ticket #17: `score_fn(train_rows, score_rows, seed) ->
+    (scores, unbiased_primary_or_None)`. `scores` must align with `score_rows`.
+    `unbiased_primary` is already a scalar GAUC/nDCG-primary score (or `None`) --
+    unlike the built-in FM path (`score_unbiased()`, which gets a live model +
+    encoder and scores the random log itself), the agent's model runs out-of-process
+    (`agent/model_runner.py`), so there's no live Python object to hand back across
+    that boundary. `agent/model_runner.make_score_fn()` is the one that computes this
+    scalar -- deterministically, via `evaluate.py`, from the agent's raw predictions
+    on the random log -- so "the LLM never grades its own result" holds identically
+    to the built-in path: the agent's subprocess predicts, `evaluate.py` scores.
+
+    Returns the same 5-tuple shape as `train_and_score()` so `run_fold()` can treat
+    both paths uniformly; slot 2 (normally the fitted model) carries the scalar
+    `unbiased_primary` through to `evaluate_candidate()`, which reads it directly
+    instead of calling `score_unbiased()` for this path.
+    """
+    tracemalloc.start()
+    t0 = time.time()
+    scores, unbiased_primary = score_fn(train_rows, score_rows, seed)
+    wall = time.time() - t0
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    usc = [_uid(r) for r in score_rows]
+    ysc = [_label(r) for r in score_rows]
+    metrics = ev.evaluate(usc, ysc, scores)
+    return metrics, unbiased_primary, None, wall, peak / 1e6
+
+
 # --------------------------------------------------------------------- veto
 def _apply_veto(h_A, h_B, unbiased, champion_h_B=None, champion_unbiased=None,
                  eps=REGRESSION_EPS):
@@ -243,13 +273,19 @@ def evaluate_candidate(data_dir, variant='base', fold_scheme='production', seed=
                         champion_h_B=None, champion_unbiased=None, ledger_path=None,
                         run_id=None, parent_run_id=None, phase=None, iteration=None,
                         hypothesis=None, tokens_in=0, tokens_out=0, leaky=False,
-                        verbose=False):
+                        verbose=False, score_fn=None):
     """h(s) 的主入口。fold_scheme='production' 用生产折 (A/B)；'gate2' 训练
     proxy_val_primary 和 f1（f2 复用 proxy_val_primary）供 gate2_verdict() 调用。
 
     `leaky=True`：honest_history 变体退化为 leaky_history（同一特征，但用整个
     04/08-04/21 窗口的快照而不是这一折自己的训练窗口）—— §13.22 的负对照开关，
     只应在测试里打开。
+
+    `score_fn`（ticket #17 的扩展点）：给了就完全绕开内建 FM 路径，每一折改叫
+    `_run_fold_agent_model(score_fn, ...)`——`variant` 这时只是账本里的标签文字，
+    不再决定训练逻辑。这是"agent 自己写的候选也能真的跑 evaluate_candidate()、
+    真的被同一套 h_select/veto/ledger 机制评判"的唯一入口，harness 自己不做任何
+    针对 censored head 的特判。
     """
     all_rows = firewall.load_raw_timestamped(data_dir)
     t_start = time.time()
@@ -260,6 +296,8 @@ def evaluate_candidate(data_dir, variant='base', fold_scheme='production', seed=
     def run_fold(train_lo_hi, score_lo_hi):
         train_rows = _in_window(all_rows, *train_lo_hi)
         score_rows = _in_window(all_rows, *score_lo_hi)
+        if score_fn is not None:
+            return _run_fold_agent_model(score_fn, train_rows, score_rows, seed)
         v = eff_variant()
         extra_fn = variant_extra_field(v, train_rows, all_rows, fold_train_end=train_lo_hi[1],
                                         leaky_snapshot_end=20220421)
@@ -284,7 +322,11 @@ def evaluate_candidate(data_dir, variant='base', fold_scheme='production', seed=
         if regressed:
             h_select = h_B
         val_primary = h_B
-        unbiased = score_unbiased(model_B, encode_B, data_dir)
+        # #17 extension: an agent-authored model runs out-of-process, so its unbiased
+        # score already comes back as a plain scalar (or None) from `run_fold()`'s
+        # slot 2 (see `_run_fold_agent_model`) -- `score_unbiased()` needs a live
+        # model + encoder, which doesn't exist for that path.
+        unbiased = model_B if score_fn is not None else score_unbiased(model_B, encode_B, data_dir)
         unbiased = None if unbiased is None else float(unbiased)
         veto, veto_reason = _apply_veto(h_A, h_B, unbiased, champion_h_B, champion_unbiased)
 
@@ -404,3 +446,51 @@ def gate2_verdict(data_dir, variants=('base', 'honest_history', 'cheat_popularit
         # tie counts as a pass (h_select is at least as faithful), strictly worse fails.
         'passed': hsel_agree >= val_agree,
     }
+
+
+# --------------------------------------------------------------------- #18: final submission
+def rows_for_submission(data_dir, split='test'):
+    """`firewall.load()`-ordered rows (== `data.load()`'s official file-read order,
+    the order `submit.py`'s CSV format is aligned to), reshaped into harness's own
+    8-tuple field layout `(date, time_ms, user_id, video_id, tab, duration_ms,
+    play_time_ms, label)` so a champion's `encode_fn` (or an agent-authored
+    `predict_unbiased`-style function) can score them directly.
+
+    This is deliberately NOT `firewall.load_raw_timestamped()` -- that loader sorts
+    globally by `(date, time_ms)`, which is a *different* row order than
+    `data.load()`'s plain file-read order (verified empirically: 100% mismatch on
+    the real test split). Mixing the two would silently misalign every row in the
+    submission CSV. `time_ms`/`play_time_ms` are set to placeholders (`0`/`None`)
+    here -- `submit.py`'s row order only depends on `firewall.load()`'s ordering,
+    and scoring only reads user_id/video_id/tab/duration_ms.
+    """
+    splits = firewall.load(data_dir)
+    return [(date, 0, uid, vid, tab, dur, None, label)
+            for date, uid, vid, aid, tab, dur, label in splits[split]]
+
+
+def train_champion_and_score_submission(data_dir, variant='base', split='test', seed=0,
+                                          epochs=15, patience=3, k=16, lr=0.001, bs=8192,
+                                          verbose=False):
+    """Reproduce the exact champion model that `evaluate_candidate()`'s fold B
+    training already produced (same train window, same score window used for early
+    stopping, same hyperparameters -> bit-identical model for the same seed), then
+    predict on `rows_for_submission(data_dir, split)` in `submit.py`'s official row
+    order. Returns `(rows, scores)`, ready for `submit.py.write_submission()`.
+
+    Built-in FM-family variants only (`variant_extra_field()`'s known names) -- an
+    agent-authored `score_fn` candidate needs its own path
+    (`agent/model_runner.score_submission_rows()`) because it trains out-of-process.
+    """
+    all_rows = firewall.load_raw_timestamped(data_dir)
+    train_lo_hi = PRODUCTION_FOLDS['B']['train']
+    score_lo_hi = PRODUCTION_FOLDS['B']['score']   # used only for early-stopping, same as val_primary
+    train_rows = _in_window(all_rows, *train_lo_hi)
+    early_stop_rows = _in_window(all_rows, *score_lo_hi)
+    extra_fn = variant_extra_field(variant, train_rows, all_rows, fold_train_end=train_lo_hi[1])
+    _, model, encode_fn, _, _ = train_and_score(
+        train_rows, early_stop_rows, extra_fn, epochs=epochs, patience=patience, seed=seed,
+        k=k, lr=lr, bs=bs, verbose=verbose, variant_label=f"{variant}:submission")
+    target_rows = rows_for_submission(data_dir, split=split)
+    X, _ = encode_fn(target_rows)
+    return target_rows, model.predict(X)

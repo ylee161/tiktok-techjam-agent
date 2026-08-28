@@ -342,13 +342,27 @@ discovers it itself" boundary, not a P2 gap.
 Start the final run **first**, then write while it executes. All of it generates from the
 ledger — which is why the ledger was a P1 item.
 
-### Block 9 — The agent's own discovery · `#17`
+### Block 9 — The agent's own discovery · `#17` · ⚠️ done, real run, one measured miss — 28 Aug
 
-- [ ] The agent receives only the **seeded proposal**, never hand-built censored-head code
-- [ ] `A_ablation` reaches finding A **through** `test_label_hypothesis()`, and the ledger
-      shows the hypothesis *before* the agreement rate — **V-23**
-- [ ] The agent's own iteration produces a working bucketed-head candidate that clears
-      `evaluate_candidate()` with a measured `h_select` gain over the `fm` floor
+- [x] The agent receives only the **seeded proposal**, never hand-built censored-head
+      code — `agent/discovery.py` never imports `censored_head.py`; only
+      `solution.BLOCK_REGISTRY['model']`'s seed-hypothesis text is ever in a prompt
+- [x] 🔴 The agent reaches its hypothesis **through** `test_label_hypothesis()`, and the
+      ledger/trace shows the hypothesis *before* the agreement rate — **V-23** — real run:
+      4 tool calls (30s / 80%-duration / 50%-duration / 60s thresholds), each preceded by
+      its own stated reasoning, none of them the real rule
+- [x] The agent's own iteration produces a working candidate — real run: a censored
+      lognormal regression with per-user/per-video smoothing (its own design, not the
+      seed's literal "bucketed head" wording, but a genuine answer to what the seed
+      asked for), trained for real (54.96s, cheaper than FM per M2), scored by the real
+      `evaluate_candidate(score_fn=...)`, `error_category='none'`
+- [ ] 🔴 **Measured gain over the `fm` floor: not achieved.** Real run: candidate
+      `h_select=0.5529` vs. `fm` floor `h_select=0.6069`. Honestly reported, not
+      re-run under different settings to force a pass — same posture as Gate 2's tie.
+      See issue #17 for the full trace, the code, and why this is a real (if negative)
+      research result, not a bug. Took 11 real attempts against live providers to get
+      one clean end-to-end pass; several real infra bugs found and fixed along the way
+      (issue #17 has the list) — none of them changed the candidate's actual score.
 
 ### Block 10 — The run · `#18`
 

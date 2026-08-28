@@ -23,6 +23,39 @@ def test_evaluate_candidate_production_scheme_shape(data_dir):
     assert r['val_primary'] == r['h_B']
 
 
+def test_evaluate_candidate_score_fn_extension_point(data_dir):
+    """ticket #17: `score_fn` bypasses the built-in FM path entirely (no subprocess
+    here -- a plain constant predictor, to keep this test fast), but harness still
+    owns scoring (evaluate.py) and the ledger/veto/regression-guard machinery
+    unchanged. `unbiased` is None because the constant score_fn doesn't return an
+    unbiased score -- that's the documented "no verdict" contract, not a bug.
+    """
+    import numpy as np
+
+    def const_score_fn(train_rows, score_rows, seed):
+        return np.full(len(score_rows), 0.5, dtype=np.float64), None
+
+    r = harness.evaluate_candidate(data_dir, variant='agent_test', fold_scheme='production',
+                                    score_fn=const_score_fn)
+    assert r['unbiased'] is None
+    assert r['veto'] is None   # no champion reference and no unbiased signal
+    assert 0.0 <= r['h_A'] <= 1.0
+    assert 0.0 <= r['h_B'] <= 1.0
+    assert r['val_primary'] == r['h_B']
+
+
+def test_evaluate_candidate_score_fn_returns_unbiased_when_given(data_dir):
+    import numpy as np
+
+    def score_fn_with_unbiased(train_rows, score_rows, seed):
+        return np.full(len(score_rows), 0.5, dtype=np.float64), 0.55
+
+    r = harness.evaluate_candidate(data_dir, variant='agent_test', fold_scheme='production',
+                                    score_fn=score_fn_with_unbiased,
+                                    champion_h_B=0.60, champion_unbiased=0.5)
+    assert r['unbiased'] == pytest.approx(0.55)
+
+
 def test_evaluate_candidate_writes_ledger_row(data_dir, tmp_path):
     path = str(tmp_path / 'ledger.jsonl')
     r = harness.evaluate_candidate(data_dir, variant='base', fold_scheme='production',
@@ -165,3 +198,52 @@ def test_leaky_snapshot_uses_strictly_more_data_than_honest_for_fold_a(data_dir)
     leaky_vals = [int(leaky_fn(r)) for r in sample]
     assert sum(leaky_vals) >= sum(honest_vals)
     assert leaky_vals != honest_vals
+
+
+# --------------------------------------------------------------------- #18: final submission
+def test_rows_for_submission_matches_data_load_official_order(data_dir):
+    import data as _official
+    official = _official.load(data_dir)['test']
+    rows = harness.rows_for_submission(data_dir, split='test')
+    assert len(rows) == len(official)
+    # official (date, uid, vid, aid, tab, dur, label) vs harness 8-tuple
+    # (date, time_ms, uid, vid, tab, dur, play_time_ms, label) -- same order, reshaped.
+    assert all((o[0], o[1], o[2]) == (r[0], r[2], r[3]) for o, r in zip(official, rows))
+
+
+def test_rows_for_submission_nulls_hidden_test_labels(data_dir):
+    rows = harness.rows_for_submission(data_dir, split='test')
+    assert all(r[7] is None for r in rows), "firewall must still null test-window labels"
+
+
+def test_rows_for_submission_valid_split_keeps_real_labels(data_dir):
+    rows = harness.rows_for_submission(data_dir, split='valid')
+    assert any(r[7] is not None for r in rows)
+
+
+@pytest.mark.slow
+def test_train_champion_and_score_submission_matches_val_primary(data_dir):
+    """The retrained-for-submission model uses the SAME procedure evaluate_candidate()'s
+    fold B / val_primary already used (same seed, same train/early-stop windows,
+    same hyperparameters) -- scoring it on the official valid split should reproduce
+    val_primary almost exactly. Not asserted bit-identical: two independent training
+    runs (even same-seeded) can pick a different early-stopping epoch on a near-tie,
+    which is real floating-point non-determinism in the training loop itself, not a
+    bug in this reproduction path -- abs=1e-3 confirms "the same model", not "the
+    same floats"."""
+    r = harness.evaluate_candidate(data_dir, variant='base', fold_scheme='production', **FAST)
+    rows, scores = harness.train_champion_and_score_submission(data_dir, variant='base',
+                                                                 split='valid', **FAST)
+    users = [x[2] for x in rows]
+    labels = [x[7] for x in rows]
+    import evaluate as ev
+    reproduced = ev.evaluate(users, labels, scores)['primary']
+    assert reproduced == pytest.approx(r['val_primary'], abs=1e-3)
+
+
+@pytest.mark.slow
+def test_train_champion_and_score_submission_test_split_has_no_labels_to_leak(data_dir):
+    rows, scores = harness.train_champion_and_score_submission(data_dir, variant='base',
+                                                                 split='test', **FAST)
+    assert len(scores) == len(rows)
+    assert all(x[7] is None for x in rows)

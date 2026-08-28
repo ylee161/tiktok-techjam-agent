@@ -166,6 +166,20 @@ def test_convergence_streak_resets_on_big_delta():
     assert state['convergence_streak'] == 0
 
 
+def test_should_exit_outer_stops_on_honest_convergence_not_just_budget():
+    """ticket #18 / V-16: convergence must actually stop the outer loop, not just be
+    recorded in `state['convergence_streak']` and ignored."""
+    state = {'outer_iteration': 3, 'convergence_streak': config.CONVERGENCE_N,
+              '_process_start_monotonic': time.monotonic(), 'elapsed_before_s': 0.0}
+    assert loop_guard.should_exit_outer(state)   # well under both budgets, but converged
+
+
+def test_should_exit_outer_does_not_stop_before_convergence_streak_reached():
+    state = {'outer_iteration': 3, 'convergence_streak': config.CONVERGENCE_N - 1,
+              '_process_start_monotonic': time.monotonic(), 'elapsed_before_s': 0.0}
+    assert not loop_guard.should_exit_outer(state)
+
+
 def test_lower_k_logs_the_decision():
     state = {'outer_iteration': 7}
     new_k = loop_guard.lower_k(state, 1, reason='TPM ceiling too tight at K=2')

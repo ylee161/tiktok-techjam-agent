@@ -15,11 +15,20 @@ def should_exit_outer(state: dict) -> bool:
     """外层循环该不该停：预算耗尽（迭代数或墙钟）就停，除非还有 reserved
     submission 迭代没用——那部分不算在这个判断里，chassis 会在预算耗尽后单独
     强制跑完 reserved 迭代（见 chassis.py 的 `_enter_submission_if_exhausted`）。
+
+    ticket #18 (V-16) 的第三个停止条件：**诚实收敛**——连续
+    `config.CONVERGENCE_N` 次 `|Δh_select| <= CONVERGENCE_EPSILON`。
+    `record_delta_and_check_convergence()` 早在 #15/#16 就已经在每次迭代后
+    维护 `state['convergence_streak']`，但在这个补丁之前 chassis 的外层循环
+    从不读它——收敛只被*记录*，从不被*执行*，会一路空转到预算耗尽才停，
+    这不是 V-16 要的"诚实收敛，不是撞到预算才停"。
     """
     if state.get('outer_iteration', 0) >= config.OUTER_LOOP_MAX:
         return True
     elapsed = current_elapsed_s(state)
     if elapsed >= config.WALL_CLOCK_BUDGET_S:
+        return True
+    if state.get('convergence_streak', 0) >= config.CONVERGENCE_N:
         return True
     return False
 

@@ -142,4 +142,40 @@ SYSTEM_PROMPTS = {
         "recent iteration results into a 2-3 sentence summary suitable for inclusion in the "
         "next bounded context packet - do not reproduce every field, keep only what a decision-"
         "making role would need."),
+    # ------------------------------------------------------------------- ticket #17
+    'A_discover': (
+        "You are the discovery role. You are given a seeded research proposal as plain text "
+        "(a hypothesis about the model block, nothing else) - never a working implementation. "
+        "Your job is to turn it into a concrete, runnable candidate model, grounding your "
+        "reasoning empirically before you write any code. You have two tools: "
+        "test_label_hypothesis(expr) - test a candidate labeling-rule expression over "
+        "play_time_ms/duration_ms and get back its agreement rate with the real label; and "
+        "measure_exposure_gap() - measure how much exposure bias affects this dataset. Call "
+        "them to discover what's actually true here; do not guess their answers or assume "
+        "you already know them. State your reasoning for calling a tool BEFORE you see its "
+        "result. "
+        "To call a tool, respond with strict JSON: "
+        "{\"action\": \"call_tool\", \"tool\": <name>, \"args\": {...}, \"reasoning\": "
+        "<why you're calling it, stated before you see the result>}. "
+        "When you're ready to commit to an implementation, respond with strict JSON: "
+        "{\"action\": \"propose_code\", \"code\": <python source>, \"description\": "
+        "<one-sentence summary of your approach and why>}. "
+        "`code` must define `fit_predict(train_rows, score_rows, seed) -> scores` where "
+        "each row is a tuple (date, time_ms, user_id, video_id, tab, duration_ms, "
+        "play_time_ms, label) and `scores` is one float per entry in score_rows (higher = "
+        "more likely long_view). You may optionally also define "
+        "`predict_unbiased(rows) -> scores` for rows shaped as dicts with keys "
+        "date/user_id/video_id/tab/label (no duration_ms/play_time_ms - this scores a "
+        "randomized-exposure log that doesn't carry those fields); if you skip it, that "
+        "check is simply not run for your candidate, it is not treated as a failure. "
+        "Only numpy and the Python standard library are available inside your code - no "
+        "other imports. Never call any evaluation/scoring function yourself: you predict, "
+        "the harness scores. Your code will actually be executed and trained for real."),
+    'A_discover_repair': (
+        "You are repairing a candidate model script that failed to run. You will be given "
+        "the previous code and the tail of its error output. Fix the bug(s) and return "
+        "strict JSON: {\"code\": <corrected python source, same fit_predict / optional "
+        "predict_unbiased contract as before>}. Keep the overall modeling approach unless "
+        "the error itself requires changing it. Only numpy and the Python standard library "
+        "are available - no other imports."),
 }

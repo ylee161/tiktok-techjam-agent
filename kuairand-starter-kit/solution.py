@@ -17,6 +17,15 @@ seed_hypothesis，没有实现代码）——ticket #15 只要求"staged"，真�
 code"。把 P1 写好的代码接进 factorial_ablation() 会让 #17 的"agent 自己发现"变成
 "读现成代码"，所以 model block 的 censored_watch_time_head 候选在这里只有
 seed_hypothesis 文字，没有 impl_fn —— 这是有意的边界，不是漏做。
+
+**P3 Block 9 (#17) 结果**：agent 真的用这段 seed_hypothesis 独立跑通了一次
+discovery（`agent/discovery.py` + `agent/model_runner.py` + `harness.py` 的
+`score_fn` 扩展点，见 issue #17）——真调用 `test_label_hypothesis()` 4 次、
+真写代码（一个 censored lognormal regression，不是种子文字里的"bucketed"
+写法，是它自己的设计）、真训练、真评分。但 `h_select=0.5529` 没能超过
+`fm` floor 的 `0.6069`——这里仍然是 `implemented: False`，如实反映"没赢"，
+不是流程没跑通。跑通的证据在 `discovery_p3_block9_result.json` /
+`ledger_p3_block9_discovery.jsonl`。
 """
 import sys
 from pathlib import Path

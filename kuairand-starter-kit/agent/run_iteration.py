@@ -171,3 +171,84 @@ def make_full_live_iteration_fn(data_dir, router, block_registry, runnable_varia
         row['ablation_provider'] = ablation_call.get('provider')
         return row
     return _fn
+
+
+# --------------------------------------------------------------------- #17: discovered model candidate
+def make_discovery_iteration_fn(data_dir, router, seed_hypothesis, ledger_path=None,
+                                 max_tool_calls=4, max_repair_attempts=3, **eval_kwargs):
+    """#17's own hypothesis source: `agent.discovery`'s tool-grounded code-authoring
+    loop, targeting the model block's seeded `censored_watch_time_head` proposal.
+    Unlike `make_full_live_iteration_fn()` (which only ever *picks* among
+    already-implemented feature variants), this can produce a genuinely new candidate
+    that has never run before. `run_iteration()`'s champion-replace contract (only
+    accept on beating fm + epsilon on val_primary, never on a vetoed candidate) is
+    unchanged -- this function only supplies where the candidate itself comes from.
+
+    Discovery runs once, at construction time, not once per call -- #17 asks for
+    "the agent's own iteration" (singular), not a cycling proposer. The returned
+    `_fn` evaluates that one candidate against `state` when called.
+    """
+    from agent import discovery
+
+    built = discovery.discover_and_build_score_fn(
+        router, seed_hypothesis, data_dir, harness.PRODUCTION_FOLDS['A']['train'],
+        harness.PRODUCTION_FOLDS['A']['score'], max_tool_calls=max_tool_calls,
+        max_repair_attempts=max_repair_attempts)
+
+    def _fn(state):
+        run_id = _ledger.new_run_id()
+        parent_run_id = state.get('champion_run_id')
+        iteration = state.get('outer_iteration', 0)
+
+        if built['score_fn'] is None:
+            # Discovery never produced a runnable candidate after every repair
+            # attempt -- log the failure as its own ledger row (V-12's "runs,
+            # doesn't crash" contract) and leave the champion untouched, exactly
+            # like a vetoed or losing candidate would.
+            row = _ledger.make_row(
+                run_id=run_id, parent_run_id=parent_run_id, phase='DISCOVERY',
+                iteration=iteration, hypothesis=built['description'],
+                proposal_json={'trace': built['trace'], 'variant': 'agent_censored_head',
+                                'code': built['code']},
+                tokens_in=built['tokens_in'], tokens_out=built['tokens_out'],
+                error_category=built['error_category'], accepted=False)
+            if ledger_path:
+                _ledger.append(ledger_path, row)
+            return {'run_id': run_id, 'parent_run_id': parent_run_id, 'phase': 'DISCOVERY',
+                    'iteration': iteration, 'hypothesis': built['description'],
+                    'h_select': None, 'val_primary': None, 'veto': None, 'accepted': False,
+                    'converged': False, 'error_category': built['error_category'],
+                    'llm_degraded': built['degraded'], 'llm_provider': built['provider'],
+                    'trace': built['trace'], 'discovery_code': built['code']}
+
+        result = harness.evaluate_candidate(
+            data_dir, variant='agent_censored_head', fold_scheme='production',
+            score_fn=built['score_fn'], champion_h_B=state.get('champion_h_B'),
+            champion_unbiased=state.get('champion_unbiased'), run_id=run_id,
+            parent_run_id=parent_run_id, phase='DISCOVERY', iteration=iteration,
+            hypothesis=built['description'], tokens_in=built['tokens_in'],
+            tokens_out=built['tokens_out'], ledger_path=ledger_path, **eval_kwargs)
+
+        replace = (
+            result['veto'] is not True
+            and loop_guard.champion_should_replace(result['val_primary'],
+                                                    state.get('champion_val_primary', float('-inf')))
+        )
+        if replace:
+            state['champion_run_id'] = run_id
+            state['champion_h_B'] = result['h_B']
+            state['champion_val_primary'] = result['val_primary']
+            state['champion_unbiased'] = result['unbiased']
+
+        converged = loop_guard.record_delta_and_check_convergence(state, result['h_select'])
+
+        return {
+            'run_id': run_id, 'parent_run_id': parent_run_id, 'phase': 'DISCOVERY',
+            'iteration': iteration, 'hypothesis': built['description'],
+            'h_select': result['h_select'], 'val_primary': result['val_primary'],
+            'veto': result['veto'], 'accepted': replace, 'converged': converged,
+            'error_category': 'none', 'harness_result': result,
+            'llm_degraded': built['degraded'], 'llm_provider': built['provider'],
+            'trace': built['trace'], 'discovery_code': built['code'],
+        }
+    return _fn
