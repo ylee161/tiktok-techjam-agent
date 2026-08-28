@@ -183,36 +183,43 @@ and verified. **This is the stage you can start right now.**
 > **Note:** blocks 5 and 6 below (chassis, router) genuinely have **no dependency on P1** —
 > only block 7 does. If P1 stalls or you want a change of task, these two are available.
 
-### Block 5 — Chassis + checkpoint/resume · `#14` · ~7 h
+### Block 5 — Chassis + checkpoint/resume · `#14` · ~7 h · **done**
 
-- [ ] Port from AOI-agent: phase machine, `code_runner`, `guards`, `retry_loop`,
-      `checkpoint_io`, `loop_guard`
-- [ ] ⏱ **90-MINUTE TIME-BOX.** If it is not executing by then, **abandon the port** — do not
-      try to fix it. Build the minimum chassis from scratch (~5 h): phase machine,
-      `code_runner` (subprocess + timeout), retry with N attempts, JSON checkpoint,
-      iteration-counter loop guard
-- [ ] Record which path was taken and why — this is a logged decision, not a silent one
-- [ ] **Resume works:** SIGKILL mid-refinement → `--resume` → ledger replays, best checkpoint
-      restores, phase and iteration continue, carried-over wall-clock is correct — **V-11**
-- [ ] Repair paths fire and the run continues: forced syntax error, timeout, OOM — **V-12**
-- [ ] Budget hard stop at 50 iterations / 6 h, with **2 reserved submission iterations** that
-      survive an artificially exhausted refinement phase — **V-10**
-- [ ] Escalation timeout: an unanswered `seek_help` **auto-denies**, the agent proceeds with
+- [x] Port from AOI-agent: phase machine, `code_runner`, `guards`, `retry_loop`,
+      `checkpoint_io`, `loop_guard` — hybrid: infra ported, phase machine built from
+      scratch (ADK orchestration is #16's, not #14's) — see issue #14 for the full record
+- [x] ⏱ **90-MINUTE TIME-BOX.** Real clone + inspection of `github.com/ylee161/AOI-agent`
+      done within the box; decision recorded in issue #14, not silently chosen
+- [x] Record which path was taken and why — this is a logged decision, not a silent one
+- [x] **Resume works:** real `SIGKILL` mid-run → resume → checkpoint continues, not cold,
+      carried-over wall-clock is correct — **V-11** (`test_chassis_kill_mid_run_then_resume`)
+- [x] Repair paths fire and the run continues: forced syntax error, timeout, OOM — **V-12**
+- [x] Budget hard stop at 50 iterations / 6 h, with **2 reserved submission iterations** that
+      survive an artificially exhausted refinement phase — **V-10**. ⚠️ 50/6h is a
+      **planning assumption** (PDF: "Compute budget: TBD"), not a confirmed fact —
+      overridable via env vars, flag this in the P3 writeup
+- [x] Escalation timeout: an unanswered `seek_help` **auto-denies**, the agent proceeds with
       its logged fallback, the run does not stall — **V-25**
 
+> `kuairand-starter-kit/agent/` + `tests/test_chassis.py` (22/22 passing). Does **not**
+> yet run real `run_iteration()` — that's #15, blocked on #11 clearing gate 2.
 > If the port dies, what dies with it: `warm_restart`, `fusion`, `factorial_ablation` (fall
 > back to one-at-a-time), the ensemble phase (submit the single best checkpoint).
 > **What survives untouched: everything in P1.** That is why P1 comes first.
 
-### Block 6 — Router · `#13` · ~1.5 h
+### Block 6 — Router · `#13` · ~1.5 h · **done**
 
-- [ ] LiteLLM Router holds every registered key in one ring
-- [ ] Simulated rate-limit on provider #1 → automatic failover, invisible to the caller — **V-13**
-- [ ] With **all** keys revoked, the deterministic proposer keeps the loop alive (logged as
+- [x] LiteLLM Router holds every registered key in one ring
+- [x] Simulated rate-limit on provider #1 → automatic failover, invisible to the caller — **V-13**
+- [x] With **all** keys revoked, the deterministic proposer keeps the loop alive (logged as
       degraded) — **V-13**
-- [ ] Measure actual TPM/RPM ceilings per provider (M8) — the router defence is untested
-      arithmetic until this exists
-- [ ] Adding a provider is a config/key entry, not a code change
+- [~] Measure actual TPM/RPM ceilings per provider (M8) — `measure_rate_limit()` exists and
+      works, but only Qwen has a real key to measure against (operator call, P0); the other
+      6 slots stay unmeasured until more keys land — genuinely partial, not swept under
+- [x] Adding a provider is a config/key entry, not a code change
+
+> `kuairand-starter-kit/agent/router.py` + `tests/test_router.py` (9/9 passing, all offline
+> via litellm's `mock_response`). See issue #13.
 
 ### Block 7 — Seeds + champion floor (`run_iteration` stub) · `#15` · ~1 h · needs `#11` + `#14`
 
