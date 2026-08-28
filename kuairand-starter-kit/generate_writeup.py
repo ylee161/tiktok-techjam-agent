@@ -9,7 +9,6 @@ from memory. Reads every real ledger file this run produced, and emits:
 Every number in the two .md files is computed from the ledger rows loaded here --
 nothing is hand-typed. Re-run this after any real run to regenerate.
 """
-import glob
 import json
 import os
 import sys
@@ -117,7 +116,7 @@ def divergence_plot(rows, out_path):
     val = [r['val_primary'] for r in scored]
     labels = [r['run_id'] for r in scored]
 
-    fig, ax = plt.subplots(figsize=(max(6, len(scored) * 0.6), 4))
+    fig, ax = plt.subplots(figsize=(max(9, len(scored) * 0.7), 4.5))
     ax.plot(xs, h_sel, marker='o', label='h_select')
     ax.plot(xs, val, marker='s', label='val_primary')
     ax.set_xticks(xs)

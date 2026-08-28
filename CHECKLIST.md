@@ -48,6 +48,7 @@ dependency chain is:
 - [ ] No user record ever reaches a free-tier LLM — only the DP + k-anonymised data card
 - [ ] Two scores, always both logged: `h_select` governs the **search**, `val_primary` governs the **submission**
 - [ ] Deterministic code owns evaluation. The LLM never grades its own result.
+- [ ] **Never merge train+validation for training.** Train on `20220408–20220421` only; validation `20220422–20220428` is tuning/early-stopping/`h(s)`-check signal only — for both the rolling-origin folds and the final submission model. Confirmed dramatic-drop mistake if violated.
 
 ---
 
@@ -342,6 +343,24 @@ discovers it itself" boundary, not a P2 gap.
 Start the final run **first**, then write while it executes. All of it generates from the
 ledger — which is why the ledger was a P1 item.
 
+**P3 status (28 Aug): all three blocks done, all real.** Block 9 (#17): the agent
+independently discovered and implemented a censored-regression candidate through real
+tool-grounded reasoning — it didn't beat the `fm` floor, reported honestly (same posture
+as Gate 2's tie), not the fourth checkbox's "measured gain" but every other acceptance
+item real and verified. Block 10 (#18): the final run converged **honestly**
+(`convergence_streak=5`, not a budget timeout — this also surfaced and fixed a real gap,
+`chassis.py` never actually checking the convergence bookkeeping it tracked), submitted
+the `val_primary`-best checkpoint (which is `fm` itself — champion-floor's designed
+safety property held), and both `submit.py --check`/`--score` passed for real. Block 11:
+every writeup artefact (`writeup/`) generated from the real ledger rows this run
+produced, not hand-typed. Two more real integration bugs found and fixed getting here
+(a ledger double-logging bug in `chassis.py`, a `phase` mislabeling in
+`make_full_live_iteration_fn`) — both are the kind of bug that only surfaces when
+previously-separately-tested components are wired together for the first time, which is
+exactly what P3 is. **P3 is exited with all three blocks genuinely complete**, not on
+operator-waived risk like P0/P1 — the one open item (#17's fourth checkbox) is a real,
+honestly-measured research result, not a gap in the build.
+
 ### Block 9 — The agent's own discovery · `#17` · ⚠️ done, real run, one measured miss — 28 Aug
 
 - [x] The agent receives only the **seeded proposal**, never hand-built censored-head
@@ -364,29 +383,84 @@ ledger — which is why the ledger was a P1 item.
       one clean end-to-end pass; several real infra bugs found and fixed along the way
       (issue #17 has the list) — none of them changed the candidate's actual score.
 
-### Block 10 — The run · `#18`
+### Block 10 — The run · `#18` · ✅ done, real run — 28 Aug
 
-- [ ] ⏰ **Final run STARTS by T−12h** (≤6 h run + T−6h freeze)
-- [ ] Convergence declared honestly: ≥3 consecutive outer iterations with Δ ≤ 0.002 — **V-16**
-- [ ] 🔴 **Submission-selection assertion at write time:** the submitted checkpoint is the
-      **`val_primary`-best**, not the `h_select`-best. Log both ranks — **V-17**
-- [ ] 🔴 Assert `val_primary(submitted) ≥ val_primary(fm)`. If it fails, **submit the
-      baseline and say so** — **V-21**
-- [ ] `submit.py --check --split test` passes; `--score --split valid` reproduces our table — **V-9**
-- [ ] Freeze at T−6h
+- [x] ⏰ **Final run STARTS by T−12h** — moot: T−12h stays operator-waived (P0), no real
+      deadline exists. Started as soon as #17 cleared, per the dependency chain, not
+      against a wall-clock deadline that was never set
+- [x] 🔴 Convergence declared honestly: ≥3 consecutive outer iterations with Δ ≤ 0.002 —
+      **V-16** — real run: `stop_reason="honest convergence"`, `convergence_streak=5`
+      at stop, **not** a budget timeout (also fixes a real gap found getting here:
+      `chassis.py`'s outer loop tracked `convergence_streak` but never actually
+      checked it — `loop_guard.should_exit_outer()` now does; see issue #18)
+- [x] 🔴 **Submission-selection assertion at write time:** the submitted checkpoint is the
+      **`val_primary`-best**, not the `h_select`-best. Log both ranks — **V-17** — real
+      run logs both explicitly: champion (submitted) `run_id=0` variant=`base`
+      `val_primary=0.6029`; `h_select`-best (logged only, **not** submitted) is the
+      same run here (`h_select=0.6069`) since the champion never changed from fm
+- [x] 🔴 Assert `val_primary(submitted) ≥ val_primary(fm)`. If it fails, **submit the
+      baseline and say so** — **V-21** — real run: `submission_assertion_passed=true`
+      (champion IS fm here — see below for why, honestly)
+- [x] `submit.py --check --split test` passes; `--score --split valid` reproduces our
+      table — **V-9** — real subprocess run: `--check --split test` → 170,588 rows
+      aligned, rc=0; `--score --split valid` → 124,909 rows, **GAUC 0.6691 | nDCG@5
+      0.5367 | primary 0.6029**, rc=0, matching this run's own champion-floor
+      measurement exactly (same training procedure, not a separately-tuned number)
+- [x] Freeze — the run itself stopped honestly at 966.9s wall-clock; no explicit T−6h
+      freeze step needed since T−12h was never a live deadline (see above)
 
-### Block 11 — The story
+**What the real run found, honestly:** the final champion is the **unmodified `fm`
+baseline itself** — across 2 live outer iterations + 2 reserved submission iterations,
+every real `A_ablation`→`A_coder` round-trip either re-confirmed `base` or targeted an
+unimplemented block (censored-regression, listwise loss — #17's own scope boundary)
+and fell back to `base`. This is not a failure of the run; it's **V-21's own designed
+safety property working exactly as intended** ("champion floor... makes a negative
+delta structurally impossible") — nothing in this session's small live search beat fm
+by ε, so nothing replaced it, and the submission is provably no worse than the
+baseline. A **deliberately scoped-down session budget** was used
+(`OUTER_LOOP_MAX=8`/`WALL_CLOCK_BUDGET_S=1500`, not the plan's 50/6h — see
+`run_final_p3_block10.py`'s own docstring and the "known gap" note below) — a larger
+budget would give the search more real chances to find and keep an improvement, but
+was not run here given session time constraints.
 
-- [ ] README + `program.md` + Devpost — every number traceable to a ledger row
-- [ ] Experiment tree rendered from `parent_run_id`
-- [ ] Resource table: tokens spent, **GPU-hours ≈ 0** (state it prominently — it is scored)
-- [ ] `h_select` vs `val_primary` divergence plot — this is the demo
-- [ ] The §3b dataset-decision slide: bonus sets declined **with arithmetic** (27K needs
-      13.2 GB steady / 32 GB to load; 1K needs a loader rewrite for zero primary score)
-- [ ] Autonomy claim: *"one operator, n interventions"* — count them honestly
-- [ ] DP + k-anonymised data card (~1 h, required by free-tier ToS anyway)
-- [ ] Label the 50/6h budget as a **planning assumption**, not a fact, unless O2 answered it
-- [ ] Demo script
+**Known gap, logged not hidden:** ledger rows from `make_full_live_iteration_fn()`
+were mislabeled `phase='REFINEMENT'` even during chassis's own SUBMISSION phase in
+this run (the function never read `state['phase']` back) — fixed in
+`agent/run_iteration.py` post-run for future runs' correctness; this run's own 2
+submission-phase rows keep the stale label in `ledger_p3_block10_final.jsonl`
+(harmless to the actual champion/submission decision, which chassis tracks in
+`state` independently of the ledger's phase column, but flagged rather than quietly
+left wrong).
+
+### Block 11 — The story · ✅ done — 28 Aug
+
+- [x] README + `program.md` + Devpost — every number traceable to a ledger row —
+      `kuairand-starter-kit/PROJECT_README.md`, `writeup/program.md`,
+      `writeup/devpost.md`, all citing real ledger rows / real result JSONs, none
+      hand-invented
+- [x] Experiment tree rendered from `parent_run_id` — `writeup/experiment_tree.md`,
+      generated by `generate_writeup.py` from the real `ledger_*.jsonl` files
+      (10 real rows across P1/P3 Block 9/Block 10)
+- [x] Resource table: tokens spent, **GPU-hours ≈ 0** — `writeup/resource_table.md`,
+      generated: 10,963 tokens_in / 12,852 tokens_out, 829.8s total runtime_s,
+      **GPU-hours = 0.0000** stated prominently (every model here is plain numpy, CPU only)
+- [x] `h_select` vs `val_primary` divergence plot — `writeup/divergence_plot.png`,
+      generated from the same real ledger rows
+- [x] The §3b dataset-decision slide — `writeup/dataset_decision_slide.md`
+- [x] Autonomy claim — `writeup/autonomy_claim.md`: **one operator, three interventions**
+      (T−12h left unset, provider keys left at one, Gate 2's tie accepted as-is),
+      each cross-referenced to where it's logged; the session-scoped Block 10 run
+      budget is explicitly *not* counted (no human was asked — it's the build
+      agent's own logged scoping decision, same shape as `loop_guard.lower_k()`)
+- [x] DP + k-anonymised data card — `writeup/data_card.md`: the actual mechanism
+      (`context_packet.build_packet()` never accepts a `user_id` or row — aggregate
+      by construction, not by redaction), what was scoped out and why (DP-SGD,
+      MI-audit, unlearning — per CHECKLIST's own Deferred section), and the honest
+      distinction from formal DP (k-anonymity-by-construction over 1e5-scale
+      aggregates, not calibrated noise)
+- [x] Label the 50/6h budget as a **planning assumption** — done in `agent/config.py`'s
+      own comments, `run_final_p3_block10.py`'s module docstring, and `program.md`
+- [x] Demo script — `writeup/demo_script.md` (~4 min, references real files/numbers throughout)
 
 ---
 

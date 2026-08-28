@@ -29,4 +29,10 @@ validation primary does? If it does not, the spine is wrong and the map needs re
 
 ## Answer
 
-_(record here, then resolve)_
+**Q3 resolved:** the official 4/22–4/28 validation split **stays held out** — never
+merged into training. Confirmed by domain expert: training on train+validation combined
+causes a dramatic performance drop, not a marginal one. Applies to both the
+rolling-origin `h(s)` fold training and the final submission model. Recorded as decision
+#8 in `PLAN.md` §3.
+
+Q1, Q2, Q4 remain open.

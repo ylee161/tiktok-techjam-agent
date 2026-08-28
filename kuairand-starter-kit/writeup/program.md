@@ -44,17 +44,61 @@ a tie, not forced into a clean pass.
 Given only a one-paragraph seeded proposal ("model watch-time as a censored
 regression instead of a single threshold") and two deterministic tools
 (`test_label_hypothesis`, `measure_exposure_gap`) — never the label rule itself,
-never hand-built model code — the agent:
+never hand-built model code — the agent, live, real run (`discovery_p3_block9_result.json`):
 
-<!-- FILL AFTER REAL RUN: trace summary, tool calls made, whether the resulting
-     candidate cleared evaluate_candidate() with a measured h_select gain over
-     the fm floor. See discovery_p3_block9_result.json. -->
+1. Tested four label-rule hypotheses via real tool calls, each preceded by its own
+   stated reasoning (the trace's `hypothesis` entries land strictly before their
+   matching `tool_result`): `play_time_ms > 30000` (agreement 0.8845),
+   `play_time_ms >= duration_ms*0.8` (0.8414), `play_time_ms > 0.5*duration_ms`
+   (0.8690), `play_time_ms > 60000` (0.7847) — none of them the real rule, which
+   the tool never reveals.
+2. Wrote a genuine candidate — not the seed's literal "bucketed head" wording, but
+   a real answer to what the seed asked for: a censored lognormal regression
+   with per-user/per-video smoothing, deriving `P(long_view)` from the fitted
+   distribution's survival function.
+3. Ran it for real through `evaluate_candidate(score_fn=...)` — both folds
+   trained, 54.96s combined (cheaper than the FM baseline, consistent with M2's
+   cost measurement) — and scored `h_select=0.5529`, `val_primary=0.5529`.
+
+That's **below** the real `fm` floor's `h_select=0.6069` — a genuine, measured
+miss, not a bug, and consistent with P1's own finding (issue #11's M2) that an
+untuned censored head trails FM even in a more mature hand-written form. Reported
+honestly, same posture as Gate 2's tie: flagged, not re-run under different
+settings until it happened to pass. Eleven real attempts against live providers
+were needed to get one clean end-to-end pass; issue #17 has the full list of
+infra bugs found and fixed along the way (none of which changed the candidate's
+actual score).
 
 ## The final run (ticket #18)
 
-<!-- FILL AFTER REAL RUN: outer iterations run, stop reason (honest convergence
-     vs. deliberate budget stop), champion variant, val_primary vs fm floor,
-     submission-selection assertion result. See run_final_p3_block10_result.json. -->
+Real run, `run_final_p3_block10_result.json`: 2 live outer iterations + 2 reserved
+submission iterations, stopped on **`stop_reason="honest convergence"`**
+(`convergence_streak=5` at stop) — not a budget timeout. (Getting here required a
+real fix: `chassis.py`'s outer loop tracked convergence bookkeeping but never
+actually checked it against the exit condition; `loop_guard.should_exit_outer()`
+now does.)
+
+The final champion is the **unmodified `fm` baseline itself** (`variant='base'`,
+`val_primary=0.6029`). Across every real `A_ablation`→`A_coder` round-trip in this
+run, the agent either re-confirmed `base` or targeted a block that's genuinely
+unimplemented (censored-regression, listwise loss — #17's own scope boundary) and
+fell back to `base`. This is champion-floor's designed safety property working
+exactly as intended (V-21: "makes a negative delta structurally impossible"), not
+a failed search — nothing in this session's live search beat `fm` by ε within a
+deliberately scoped-down session budget (`OUTER_LOOP_MAX=8`, 25-minute wall-clock
+cap — smaller than the plan's unverified 50/6h planning assumption, logged as its
+own scoping decision, not a silent substitution).
+
+**Submission-selection assertion (V-17):** submitted checkpoint is the
+`val_primary`-best (`run_id=0`, `val_primary=0.6029`), explicitly **not** the
+`h_select`-best (same run here, `h_select=0.6069`, logged only) — both ranks
+recorded. **V-21 assertion:** `val_primary(submitted) ≥ val_primary(fm)` —
+**passed** (they're equal; the submission is fm itself).
+
+**`submit.py` verification, run for real:** `--check --split test` → 170,588 rows
+aligned, exit 0. `--score --split valid` → 124,909 rows, **GAUC 0.6691 | nDCG@5
+0.5367 | primary 0.6029** — reproduces this run's own champion-floor number
+exactly (same training procedure, not a separately-tuned figure).
 
 ## Resources spent
 

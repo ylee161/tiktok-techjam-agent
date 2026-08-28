@@ -70,6 +70,25 @@ def _save(state: dict, checkpoint_path) -> None:
     checkpoint_io.save_checkpoint(checkpoint_path, to_dump)
 
 
+def _log_if_not_already(ledger_path, row: dict) -> None:
+    """Real bug, found running #18 for real: every `run_iteration()`-based
+    `iteration_fn` (#15/#16/#17 — `make_iteration_fn`/`make_live_iteration_fn`/
+    `make_full_live_iteration_fn`/`make_discovery_iteration_fn`) already writes its
+    own ledger row via `harness.evaluate_candidate(ledger_path=...)` (or, on a
+    discovery failure, an explicit `_ledger.append()`). Chassis appending here
+    *again*, from the row it got back, produced a second row under the SAME
+    `run_id` with DIFFERENT field values -- `evaluate_candidate()`'s own row's
+    `accepted` means "not vetoed"; `run_iteration()`'s returned row's `accepted`
+    means "became champion" -- corrupting exactly what Block 11 depends on
+    ("every number traceable to a ledger row"). Only `_selftest_iteration_fn`
+    (chassis's own checkpoint/resume fixture, which writes nothing itself) still
+    needs chassis to log on its behalf -- it never sets `_already_logged`.
+    """
+    if row.get('_already_logged'):
+        return
+    ledger.append(ledger_path, ledger.make_row(**{k: row.get(k) for k in row if k in ledger.SCHEMA}))
+
+
 def run(iteration_fn, checkpoint_path=config.DEFAULT_CHECKPOINT_PATH,
         ledger_path=config.DEFAULT_LEDGER_PATH, max_wall_s=None,
         stop_after_n_new_iterations=None):
@@ -107,7 +126,7 @@ def run(iteration_fn, checkpoint_path=config.DEFAULT_CHECKPOINT_PATH,
                     state['champion_val_primary'] = row['val_primary']
             if row.get('h_select') is not None:
                 loop_guard.record_delta_and_check_convergence(state, row['h_select'])
-            ledger.append(ledger_path, ledger.make_row(**{k: row.get(k) for k in row if k in ledger.SCHEMA}))
+            _log_if_not_already(ledger_path, row)
             _save(state, checkpoint_path)
             new_iterations_done += 1
 
@@ -120,7 +139,7 @@ def run(iteration_fn, checkpoint_path=config.DEFAULT_CHECKPOINT_PATH,
             row = iteration_fn(state)
             state['submission_iteration'] += 1
             state['history'].append(row)
-            ledger.append(ledger_path, ledger.make_row(**{k: row.get(k) for k in row if k in ledger.SCHEMA}))
+            _log_if_not_already(ledger_path, row)
             _save(state, checkpoint_path)
             new_iterations_done += 1
 

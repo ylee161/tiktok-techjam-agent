@@ -245,6 +245,53 @@ def test_chassis_executes_and_checkpoints_one_iteration(tmp_path):
     assert rows[0]['run_id'] == 'selftest-0'
 
 
+def test_chassis_does_not_double_log_a_self_logging_iteration_fn(tmp_path):
+    """Real bug, found running #18 for real: every run_iteration()-based
+    iteration_fn already writes its own ledger row via
+    harness.evaluate_candidate(ledger_path=...); chassis.run() used to append a
+    SECOND, differently-shaped row under the same run_id every iteration --
+    corrupting exactly what Block 11 depends on. A row must carry
+    `_already_logged=True` (what every real run_iteration()-based fn sets) to
+    suppress chassis's own append.
+    """
+    import ledger as _ledger
+    from agent import chassis
+
+    ckpt, led = str(tmp_path / 'c.json'), str(tmp_path / 'l.jsonl')
+
+    def self_logging_fn(state):
+        n = state['outer_iteration']
+        row = _ledger.make_row(run_id=f'real-{n}', parent_run_id=state.get('champion_run_id'),
+                                phase=state['phase'], iteration=n, hypothesis='x',
+                                h_select=0.6, val_primary=0.6, accepted=True)
+        _ledger.append(led, row)   # the real component already logged this, for real
+        return {'run_id': f'real-{n}', 'h_select': 0.6, 'val_primary': 0.6,
+                'error_category': 'none', 'accepted': None, '_already_logged': True}
+
+    chassis.run(self_logging_fn, checkpoint_path=ckpt, ledger_path=led,
+                stop_after_n_new_iterations=3)
+    rows = _ledger.read_all(led)
+    run_ids = [r['run_id'] for r in rows]
+    assert len(run_ids) == len(set(run_ids)), f"duplicate run_ids in ledger: {run_ids}"
+    assert run_ids == ['real-0', 'real-1', 'real-2']
+
+
+def test_chassis_still_logs_on_its_own_when_iteration_fn_does_not(tmp_path):
+    """Backward-compat: an iteration_fn that never sets `_already_logged` (the
+    selftest fixture's own shape) must still get logged by chassis -- the fix
+    above must not silently stop logging for a plain iteration_fn.
+    """
+    import ledger as _ledger
+    from agent import chassis
+
+    ckpt, led = str(tmp_path / 'c.json'), str(tmp_path / 'l.jsonl')
+    chassis.run(chassis._selftest_iteration_fn, checkpoint_path=ckpt, ledger_path=led,
+                stop_after_n_new_iterations=2)
+    rows = _ledger.read_all(led)
+    assert len(rows) == 2
+    assert rows[0]['run_id'] == 'selftest-0'
+
+
 def test_chassis_kill_mid_run_then_resume(tmp_path):
     """真的 kill -9 一个正在跑的 chassis 子进程，再用同一个 checkpoint 路径重新
     启动，确认它从上次的 iteration 续跑，而不是从 0 冷启动（V-11）。

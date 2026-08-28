@@ -94,6 +94,7 @@ list. Innovation credit must come from what the agent does *beyond* the list.
 | 5 | **Two scores** | `h(s)` governs the **search**; official `val_primary` governs the **submission**. Both logged every iteration. |
 | 6 | **Iteration unit** | One iteration = **one outer-loop step**. Inner candidates are sub-rows. Converge honestly when ε=0.002 / N=3 fires. |
 | 7 | **Autonomy line** | **Capabilities and corpus, never conclusions.** We build retrieval tooling, the eval harness, sandbox and recovery. The agent decides what to try and why. |
+| 8 | **Train/validation separation** | **Never merge.** Train on `20220408–20220421` only; `20220422–20220428` is tuning/early-stopping/`h(s)`-check signal only, never folded into the training set — confirmed by domain expert as a "dramatic drop" mistake, not a minor one. Applies to both the rolling-origin `h(s)` folds (ticket 04) and the final submission model. Resolves ticket 04 Q3. |
 
 ### Why `h(s)` is *not* purely unbiased — the correction that matters
 
@@ -148,9 +149,11 @@ h(solution) -> {
 4. Assert no row with `date > 20220428` is ever read during development.
 
 **Open sub-questions** (ticket 04): how many folds fit in a 14-day window (2 or 3?);
-mean vs min aggregation; does the official val split join the folds or stay held out;
-what is the per-fold cost ceiling below which the agent falls back to fewer folds — and
-that fallback must be a **logged decision, not a silent one**.
+mean vs min aggregation; what is the per-fold cost ceiling below which the agent falls
+back to fewer folds — and that fallback must be a **logged decision, not a silent one**.
+
+**Resolved:** whether the official val split joins the folds or stays held out — it
+**stays held out** (decision #8 above).
 
 ---
 

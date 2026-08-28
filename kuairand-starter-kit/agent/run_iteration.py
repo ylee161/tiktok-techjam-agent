@@ -81,6 +81,11 @@ def run_iteration(data_dir, hypothesis, state, ledger_path=None, run_id=None,
         'hypothesis': hypothesis.get('description', variant), 'h_select': result['h_select'],
         'val_primary': result['val_primary'], 'veto': result['veto'], 'accepted': replace,
         'converged': converged, 'error_category': 'none', 'harness_result': result,
+        # evaluate_candidate() already wrote its own ledger row above when ledger_path
+        # was given -- chassis.run() must not append a second, differently-shaped row
+        # under the same run_id (real bug, found running #18 for real; see
+        # chassis._log_if_not_already()'s docstring).
+        '_already_logged': ledger_path is not None,
     }
 
 
@@ -118,6 +123,7 @@ def make_live_iteration_fn(data_dir, router, block_registry, runnable_variants=N
         init_result = roles.a_init(state, router, block_registry, runnable_variants)
         hypothesis = init_result['hypothesis']
         row = run_iteration(data_dir, hypothesis, state, ledger_path=ledger_path,
+                             phase=state.get('phase', 'REFINEMENT'),
                              tokens_in=init_result.get('tokens_in', 0),
                              tokens_out=init_result.get('tokens_out', 0), **eval_kwargs)
         row['llm_degraded'] = init_result['degraded']
@@ -164,6 +170,7 @@ def make_full_live_iteration_fn(data_dir, router, block_registry, runnable_varia
         tokens_out = ablation_call.get('tokens_out', 0) + coder_call.get('tokens_out', 0)
 
         row = run_iteration(data_dir, hypothesis, state, ledger_path=ledger_path,
+                             phase=state.get('phase', 'REFINEMENT'),
                              tokens_in=tokens_in, tokens_out=tokens_out, **eval_kwargs)
         row['llm_degraded'] = coder_call['degraded']
         row['llm_provider'] = coder_call.get('provider')
@@ -219,7 +226,8 @@ def make_discovery_iteration_fn(data_dir, router, seed_hypothesis, ledger_path=N
                     'h_select': None, 'val_primary': None, 'veto': None, 'accepted': False,
                     'converged': False, 'error_category': built['error_category'],
                     'llm_degraded': built['degraded'], 'llm_provider': built['provider'],
-                    'trace': built['trace'], 'discovery_code': built['code']}
+                    'trace': built['trace'], 'discovery_code': built['code'],
+                    '_already_logged': bool(ledger_path)}
 
         result = harness.evaluate_candidate(
             data_dir, variant='agent_censored_head', fold_scheme='production',
@@ -250,5 +258,6 @@ def make_discovery_iteration_fn(data_dir, router, seed_hypothesis, ledger_path=N
             'error_category': 'none', 'harness_result': result,
             'llm_degraded': built['degraded'], 'llm_provider': built['provider'],
             'trace': built['trace'], 'discovery_code': built['code'],
+            '_already_logged': ledger_path is not None,
         }
     return _fn

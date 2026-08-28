@@ -1,0 +1,10 @@
+# Experiment tree (rendered from `parent_run_id`)
+
+- `0` [INIT] h_select=0.6069 val_primary=0.6029 veto=None accepted=True — fm baseline (champion floor)
+  - `1` [p1_demo] h_select=0.6065 val_primary=0.6034 veto=False accepted=True — per-user history-count bucket, honest windowing
+  - `2` [p1_demo] h_select=0.6021 val_primary=0.6021 veto=False accepted=True — per-video exposure-count bucket
+  - `805a86e7ee81` [DISCOVERY] h_select=0.5529 val_primary=0.5529 veto=False accepted=True — Fits a censored lognormal regression model (treating play_time as a lognormal variable) and predicts P(watch_time > 30s) using the fitted distribution, with per-video and per-user smoothing, to capture the continuous watch-time signal beyond a hard threshold.
+  - `7f3d48f38a67` [REFINEMENT] h_select=0.6069 val_primary=0.6029 veto=False accepted=True — Reverts to the base configuration to discard the honest_history feature, which the hypothesis found to slightly degrade performance. This serves as the fallback since the recommended interventions are not yet implemented.
+  - `0cdd4b9ebe19` [REFINEMENT] h_select=0.6069 val_primary=0.6029 veto=False accepted=True — The hypothesis recommends discarding the honest_history feature and focusing on implementing a listwise loss. Since the listwise loss is not implemented, the closest executable variant is the base model without any feature additions.
+  - `8992ec33a18b` [REFINEMENT] h_select=0.6069 val_primary=0.6029 veto=False accepted=True — The hypothesis recommends implementing a censored-regression approach in the model block to address watch-time measurement, but explicitly notes that this approach remains unimplemented. Thus, the base variant is used as a placeholder.
+  - `0e94a2dd4eba` [REFINEMENT] h_select=0.6069 val_primary=0.6029 veto=False accepted=True — The hypothesis recommends implementing a listwise loss candidate in the loss block to align training with the ranking metric. Since no implemented variant includes this candidate, the base variant is the closest available starting point.

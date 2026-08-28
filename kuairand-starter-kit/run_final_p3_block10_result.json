@@ -1,0 +1,23 @@
+{
+  "stop_reason": "honest convergence",
+  "converged_honestly": true,
+  "outer_iteration": 2,
+  "fm_val_primary": 0.6028859615325928,
+  "champion_run_id": "0",
+  "champion_variant": "base",
+  "champion_val_primary": 0.6028859615325928,
+  "h_select_best_run_id": "0",
+  "h_select_best_h_select": 0.6069372475147248,
+  "submission_assertion_passed": true,
+  "submitted_variant": "base",
+  "submitted_val_primary_source": 0.6028859615325928,
+  "wall_clock_total_s": 966.9009788036346,
+  "session_budget": {
+    "OUTER_LOOP_MAX": 8,
+    "WALL_CLOCK_BUDGET_S": 1500.0
+  },
+  "submit_check_test_passed": true,
+  "submit_check_test_output": "\u2713 \u683c\u5f0f\u4e0e\u5bf9\u9f50\u6821\u9a8c\u901a\u8fc7\uff1a170,588 \u884c\uff0csplit=test",
+  "submit_score_valid_passed": true,
+  "submit_score_valid_output": "\u2713 \u683c\u5f0f\u4e0e\u5bf9\u9f50\u6821\u9a8c\u901a\u8fc7\uff1a124,909 \u884c\uff0csplit=valid\n  GAUC 0.6691 | nDCG@5 0.5367 | primary 0.6029"
+}

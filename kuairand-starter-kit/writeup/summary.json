@@ -1,0 +1,25 @@
+{
+  "n_ledger_rows": 10,
+  "ledger_files_present": [
+    "ledger_p1_demo.jsonl",
+    "ledger_p3_block9_discovery.jsonl",
+    "ledger_p3_block10_final.jsonl"
+  ],
+  "total_tokens_in": 10963,
+  "total_tokens_out": 12852,
+  "total_wall_clock_s": 829.7983512878418,
+  "total_gpu_seconds": 0,
+  "divergence_plot_written": true,
+  "run_ids_in_order": [
+    "0",
+    "1",
+    "2",
+    "0",
+    "805a86e7ee81",
+    "0",
+    "7f3d48f38a67",
+    "0cdd4b9ebe19",
+    "8992ec33a18b",
+    "0e94a2dd4eba"
+  ]
+}

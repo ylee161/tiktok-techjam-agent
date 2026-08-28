@@ -73,8 +73,16 @@ contact with an actual dataset.
 
 ## What's next for AURA
 
-<!-- FILL: whatever the real Block 10 final run + Block 9 discovery suggest as
-     the highest-value next step -- e.g. tuning the discovered censored head
-     further, adding more provider keys for wider search, or (if the discovery
-     candidate didn't clear the fm floor) a second discovery pass with a
-     different seeded proposal. -->
+The real run's honest result points at two concrete next steps, not a vague
+"more compute": (1) the agent's own censored-lognormal-regression candidate
+(ticket #17) scored `h_select=0.5529` against `fm`'s `0.6069` — untuned, on a
+single live attempt. Its sigma estimate is a fixed global constant (the code's
+own simplification, visible in the saved candidate) rather than fitted per
+user/video; that's the most likely lever, and a second discovery pass — or a
+repair-style refinement loop over the same candidate, informed by the real
+`h_select` it scored — is the cheapest next real experiment. (2) The final run
+converged honestly at `fm` because every implemented, executable feature variant
+had already been explored — real search headroom needs the `model`/`loss` blocks
+actually implemented (censored head, listwise loss), which is exactly what (1)
+would unlock. Both are logged as real, board-committable next steps, not
+aspirational scope.
