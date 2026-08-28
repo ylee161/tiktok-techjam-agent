@@ -73,6 +73,28 @@ def champion_should_replace(new_val_primary: float, champion_val_primary: float)
     return new_val_primary > champion_val_primary + config.CONVERGENCE_EPSILON
 
 
+# --------------------------------------------------------------------- K（内层宽度）预算管理
+def lower_k(state: dict, new_k: int, reason: str) -> int:
+    """预算管理器降低 K（决策 #9：K=2 起步，写在 `config.K_INNER_WIDTH`，但允许
+    在预算压力下降低——**必须是 logged decision，不能默默改**）。每次调用都往
+    `state['k_decisions']` 追加一条 {from, to, reason, iteration}，chassis 的
+    checkpoint 会把这个列表原样存下来，事后能重放"K 什么时候、为什么被降过"。
+    """
+    old_k = state.get('k_inner_width', config.K_INNER_WIDTH)
+    if new_k >= old_k:
+        raise ValueError(f"lower_k must decrease K (from {old_k} to {new_k})")
+    state['k_inner_width'] = new_k
+    state.setdefault('k_decisions', []).append({
+        'from': old_k, 'to': new_k, 'reason': reason,
+        'iteration': state.get('outer_iteration', 0),
+    })
+    return new_k
+
+
+def current_k(state: dict) -> int:
+    return state.get('k_inner_width', config.K_INNER_WIDTH)
+
+
 # --------------------------------------------------------------------- seek_help 升级超时 (V-25)
 def seek_help(state: dict, question: str, fallback_fn, get_operator_answer=None,
               timeout_s: float = config.SEEK_HELP_TIMEOUT_S) -> dict:

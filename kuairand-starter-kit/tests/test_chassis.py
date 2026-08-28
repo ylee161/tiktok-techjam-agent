@@ -166,6 +166,20 @@ def test_convergence_streak_resets_on_big_delta():
     assert state['convergence_streak'] == 0
 
 
+def test_lower_k_logs_the_decision():
+    state = {'outer_iteration': 7}
+    new_k = loop_guard.lower_k(state, 1, reason='TPM ceiling too tight at K=2')
+    assert new_k == 1
+    assert loop_guard.current_k(state) == 1
+    assert state['k_decisions'] == [{'from': config.K_INNER_WIDTH, 'to': 1,
+                                       'reason': 'TPM ceiling too tight at K=2', 'iteration': 7}]
+
+
+def test_lower_k_rejects_a_non_decrease():
+    with pytest.raises(ValueError):
+        loop_guard.lower_k({}, config.K_INNER_WIDTH, reason='not actually lower')
+
+
 def test_champion_replace_requires_beating_epsilon():
     assert not loop_guard.champion_should_replace(0.501, 0.500)   # under epsilon
     assert loop_guard.champion_should_replace(0.503, 0.500)       # clears epsilon

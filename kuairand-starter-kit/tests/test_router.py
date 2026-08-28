@@ -74,7 +74,10 @@ def test_no_failover_needed_when_first_provider_healthy():
                              num_retries=2)
     result = R.complete(router, [{'role': 'user', 'content': 'hi'}])
     assert result['degraded'] is False
-    assert result['provider'] == 'provider-a'
+    # Router load-balances across healthy deployments in the same model_name group —
+    # both are healthy here, so either may answer; the point of this test is that no
+    # retry/failover was *needed*, not which specific healthy deployment picked it up.
+    assert result['provider'] in ('provider-a', 'provider-b')
 
 
 # --------------------------------------------------------------------- degraded mode (V-13)

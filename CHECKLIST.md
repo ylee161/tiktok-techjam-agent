@@ -275,22 +275,30 @@ not on every item being green.**
 > `kuairand-starter-kit/agent/router.py` + `tests/test_router.py` (9/9 passing, all offline
 > via litellm's `mock_response`). See issue #13.
 
-### Block 7 — Seeds + champion floor (`run_iteration` stub) · `#15` · ~1 h · needs `#11` + `#14`
+### Block 7 — Seeds + champion floor (`run_iteration` stub) · `#15` · ~1 h · needs `#11` + `#14` · **done**
 
-- [ ] `K = 2` written explicitly in `config.py`, logged, lowerable by the budget manager as a
-      **logged** decision
-- [ ] 🔴 **Champion floor:** iteration 0's champion is the unmodified `fm` baseline,
+- [x] `K = 2` written explicitly in `config.py`, logged, lowerable by the budget manager as a
+      **logged** decision — `agent/config.py:K_INNER_WIDTH`, `agent/loop_guard.py:lower_k()`
+- [x] 🔴 **Champion floor:** iteration 0's champion is the unmodified `fm` baseline,
       `run_id = 0`, `parent_run_id = null`. This is what makes a negative delta structurally
-      impossible — **V-21**
-- [ ] `run_iteration()` works end-to-end with a **stubbed/fixture hypothesis** standing in
+      impossible — **V-21** — `agent/run_iteration.py:seed_champion_floor()`, measured via
+      the harness's own code path (not copied from `baseline_scores.json`)
+- [x] `run_iteration()` works end-to-end with a **stubbed/fixture hypothesis** standing in
       for a live LLM call — candidate in, score out, champion updates only when a candidate
-      beats `fm + ε` on `val_primary`
-- [ ] `solution.py` declares an **explicit block registry** (features / model / loss /
+      beats `fm + ε` on `val_primary` (and never on a vetoed candidate, even if it clears ε)
+- [x] `solution.py` declares an **explicit block registry** (features / model / loss /
       training loop / scoring); `factorial_ablation` enumerates exactly those and no others;
       the ablation table has one row per declared block — **V-24, M7**
-- [ ] Seed proposals staged: censored watch-time head (§6a) · listwise loss · sequences
-- [ ] Ablation sanity: reproduces the organisers' published "no gain" static-feature result
-      within noise — **V-14**
+- [x] Seed proposals staged: censored watch-time head (§6a) · listwise loss · sequences —
+      `solution.BLOCK_REGISTRY`, deliberately `implemented: False` (see issue #15 — keeps
+      #17's "agent discovers it, not hand-fed code" boundary intact)
+- [x] Ablation sanity: reproduces the organisers' published "no gain" static-feature result
+      within noise — **V-14** — re-measured fresh, independent of the P1 number
+
+> `kuairand-starter-kit/agent/run_iteration.py` + `solution.py` + `tests/test_run_iteration.py`
+> (8/8) + `tests/test_solution.py` (7/7). See issue #15 for the full record, including the
+> deliberate scope line against #16/#17 (hypothesis source is still a fixture; no
+> LLM-authored code executes yet).
 
 ### Block 8 — Agent roles + prompts · `#16` · ~2 h · needs `#15` + `#13`
 
