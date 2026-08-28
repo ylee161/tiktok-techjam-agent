@@ -106,6 +106,47 @@ See `writeup/resource_table.md` (generated). Headline: **GPU-hours ≈ 0** — e
 model in this repo trains on plain numpy, CPU only, stated prominently because it
 is scored.
 
+### The seven standing rules, verified rather than asserted
+
+`audit_standing_rules.py` -> `standing_rules_audit.json`, **7/7 PASS**, read-only and
+rerunnable in seconds. CHECKLIST.md carries seven rules that are meant to hold in every
+phase (commit per block; never cut the firewall/veto/checkers/run logs; respect the cut
+order; no user record reaches an LLM; both scores always logged; deterministic code owns
+evaluation; never merge train+validation). Each is turned into a mechanical assertion:
+
+- `evaluate.py` has **exactly one commit** -- its initial import. Never modified, which is
+  the one thing CHECKLIST's Deferred section swears to "ever".
+- An AST scan proves no scoring module (`evaluate`/`harness`/`tools`/`ledger`/`firewall`)
+  imports `litellm`, `openai`, `anthropic`, **or the `agent` package** -- the LLM
+  structurally cannot grade its own result.
+- `build_packet()`'s signature accepts no `user_id`, row, or record argument at all.
+- Both scores present on **10/10** real ledger rows.
+- Every declared fold train-window ends on or before `20220421`; the check fails the
+  moment one reaches into the official validation split.
+
+The point of the script is that an unticked checkbox and an unmet rule look identical in
+a markdown file. This makes them distinguishable.
+
+### LLM capacity, measured not assumed (M8)
+
+`measure_m8_rate_limits.py` -> `m8_rate_limits.json`, 5 minimal requests per keyed
+deployment, 0 errors: `qwen` **~3.5 s/request (~17 RPM)**, `deepseek_maas`
+**~0.66 s/request (~91 RPM)**. Both run on **one** real key (the Qwen MaaS gateway,
+two model slugs). The other five provider slots in `router.PROVIDER_SPECS` have no key
+and are reported as *unmeasured* rather than estimated. Coarse latency-derived ceilings,
+not a saturation stress test -- stated as such in the JSON.
+
+That measurement is also what caught the one factual error in our own build log: an
+apparent second provider key (GitHub Models) was in fact a comment line from
+`.env.example` that python-dotenv had parsed as a value. It had entered the router's
+failover ring as usable capacity and burned a retry on every call, and the em-dash inside
+that comment -- sent as the API key -- produced an encoding error we had misread as
+"this provider rejects non-ASCII prompts". Fixed at the cause
+(`router._is_real_key()`, a bare-key `.env.example`, and a regression test that asserts
+against the template itself). Recorded here rather than quietly patched: issue #16's
+"Correction" section has the full trace. The honest headline is that the entire agent
+ran on **one free-tier key** throughout.
+
 ## Privacy
 
 See `writeup/data_card.md`. No user record ever reaches an LLM — every packet

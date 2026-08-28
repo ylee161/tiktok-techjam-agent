@@ -61,9 +61,37 @@ PROVIDER_SPECS = [
 ]
 
 
+def _is_real_key(value):
+    """一个环境变量有值 != 它是一把可用的 key。
+
+    真实踩到的坑（M8 测量时发现，见 `m8_rate_limits.json`）：`.env` 是从
+    `.env.example` 拷来的，而 example 里 `GITHUB_API_KEY=` 那一行后面跟着行尾
+    注释 `# GitHub Models — token needs \\`models:read\\``。python-dotenv 把这
+    整串注释当成了值，于是 `env.get(...)` truthy，`registered_providers()` 就
+    把 github 当成"已注册 provider"塞进 Router 的 ring 里。
+
+    后果有两层，都不是理论上的：
+      1. 每次 `complete()` 都会在这个必然失败的 deployment 上白烧一次重试；
+      2. 那串注释里的 em-dash 让 GitHub 的 client 抛
+         `'ascii' codec can't encode character '\\u2014'` —— #16 把这个错误
+         **误诊**成了"GitHub Models provider 不吃 prompt 里的非 ASCII 字符"，
+         并据此加了 `discovery._ascii_sanitize` 和一个 ASCII guard test。用一个
+         纯 ASCII 的 prompt 复现同样的报错就能证明 prompt 从来不是原因：em-dash
+         在 **key 本身** 里。那个 sanitizer 无害且仍然保留（对着免费 provider
+         发纯 ASCII 是合理的防御），但真正的病因是这里。
+
+    所以：空白、以 `#` 开头（被吞掉的注释）都不算 key。宁可少认一个 provider，
+    也不要把一个必然失败的 deployment 混进 failover ring 里冒充可用容量。
+    """
+    if not value:
+        return False
+    v = value.strip()
+    return bool(v) and not v.startswith('#')
+
+
 def registered_providers(env=None):
     env = env if env is not None else os.environ
-    return [p for p in PROVIDER_SPECS if env.get(p['api_key_env'])]
+    return [p for p in PROVIDER_SPECS if _is_real_key(env.get(p['api_key_env']))]
 
 
 def build_model_list(providers=None, env=None):
@@ -71,7 +99,9 @@ def build_model_list(providers=None, env=None):
     providers = providers if providers is not None else registered_providers(env)
     model_list = []
     for p in providers:
-        params = {'model': p['model'], 'api_key': env[p['api_key_env']]}
+        # `.strip()`：`.env` 里 key 后面的尾随空格/换行会被原样拼进 Authorization
+        # header，某些 provider 会因此 401。和 `_is_real_key()` 同一个教训。
+        params = {'model': p['model'], 'api_key': env[p['api_key_env']].strip()}
         if p.get('api_base'):
             params['api_base'] = p['api_base']
         # 测试/夹具专用逃生口：一个 spec 想额外塞 litellm_params（比如

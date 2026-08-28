@@ -8,8 +8,12 @@ satisfies the intent of that rule without a bolted-on noise mechanism.
 ## Why this exists
 
 Free-tier LLM providers' ToS generally permit training on submitted prompts. The
-agent in this repo calls six roles (`agent/roles.py`) against three real registered
-providers (Qwen, GitHub Models, DeepSeek via the Qwen MaaS gateway — `agent/router.py`).
+agent in this repo calls six roles (`agent/roles.py`) against **two real deployments on
+one key** — `qwen` and `deepseek_maas`, both the Qwen MaaS gateway, different model slugs
+(`agent/router.py`). (An earlier draft of this card said "three registered providers,
+including GitHub Models". That was wrong and is corrected here: the apparent third key was
+a swallowed `.env.example` comment that python-dotenv parsed as a value — see issue #16's
+Correction and `router._is_real_key()`. It never served a single call.)
 Every one of those calls must be safe to send to a third party under that ToS. The
 answer here is architectural, not a redaction step bolted onto raw data afterwards:
 **no code path ever assembles a per-user or per-row packet in the first place.**

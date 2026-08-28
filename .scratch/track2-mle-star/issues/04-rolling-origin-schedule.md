@@ -1,7 +1,7 @@
 # Design the rolling-origin fold schedule
 
 Type: prototype
-Status: open
+Status: resolved
 Blocked by: 03
 
 ## Question
@@ -36,3 +36,34 @@ rolling-origin `h(s)` fold training and the final submission model. Recorded as 
 #8 in `PLAN.md` §3.
 
 Q1, Q2, Q4 remain open.
+
+**Resolved by Block 2 (#11), 28 Aug — settled *and* measured, with one honest caveat.**
+
+1. **How many folds / what windows.** **Two**, not three — 14 days of train is too tight
+   for three informative prefixes. `harness.PRODUCTION_FOLDS`:
+   - fold A: train `04/08-04/14` -> score `04/15-04/21`
+   - fold B: train `04/08-04/21` -> score `04/22-04/28`
+2. **Aggregate or worst-case.** Neither pure form: a **recency-weighted blend**,
+   `h_select = 0.35*h_A + 0.65*h_B` (`harness.H_SELECT_WEIGHTS`), plus a **regression
+   guard** — if fold B regresses, fold A's mean cannot drag it back up. That is the
+   worst-case instinct of "min" without min's noise on two folds. Unit-tested: an
+   impossibly high champion `h_B` pins `h_select` to `h_B`, not to the blend.
+3. **Does official 4/22-4/28 join the folds or stay held out?** It **is** fold B, and
+   fold B *is* `val_primary`. It is therefore not additionally held out — the honest
+   final check is instead structural: `val_primary` (not `h_select`) governs the
+   submission, asserted at write time (V-17). Both scores are logged on every ledger row
+   so the divergence stays visible.
+4. **Cost multiplier.** Measured, not assumed: 2 folds ~ 2x one train. FM baseline is
+   ~33 s/fold; the one real agent-authored candidate measured **9.0 s / 108 MB**, i.e.
+   **0.27x** the FM baseline — *cheaper*, not the "multiples of" the plan assumed (M2,
+   `m2_censored_head_result.json`). The logged-fallback path exists anyway
+   (`loop_guard.lower_k()`), but no run has needed it.
+
+**The caveat this ticket asked for directly.** Its last paragraph says: prototype it and
+ask whether rolling-origin `h_select` really ranks planted variants more faithfully than
+plain `val_primary` — *"if it does not, the spine is wrong."* It was run for real (Gate 2,
+`gate2_result.json`, 3 variants, ~7 min of real FM training) and the answer was a **tie**:
+concordance 0.333 for both against the judge fold's truth ranking. Not a pass, not a
+clean fail. Carried forward as an accepted risk on the operator's call — see #11's
+"P1 exit-gate decision" and CHECKLIST P1. So: the schedule is settled and built; its
+*claimed benefit over plain validation remains unproven on this dataset*.

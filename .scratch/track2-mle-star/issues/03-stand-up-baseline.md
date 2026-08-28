@@ -1,7 +1,7 @@
 # Stand up the baseline locally and self-check the harness
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 
 ## Question
@@ -37,4 +37,26 @@ broken — fix it before anything else.**
 
 ## Answer
 
-_(record here, then resolve)_
+**Resolved by Block 1 (#10), 28 Aug — reproduced on our own machine.**
+
+The three self-checks all land, and the ticket's own "if random != 0.475 the harness is
+broken" tripwire passes:
+
+| model | our valid `primary` | our test `primary` | published |
+|---|---|---|---|
+| `random` | **0.4827** | — | 0.4834 valid / 0.4753 test (`baseline_scores.json`) |
+| `pop` | **0.5807** | — | 0.5807 valid / 0.5715 test |
+| `fm` | **0.6016** | **0.5946** | 0.6016 valid / 0.5946 test |
+
+Note the ticket body quoted the **test**-split figures (0.4753 / 0.5715) while CHECKLIST
+V-1 asserts the **valid**-split ones (0.4834 / 0.5807). Both are correct for their split
+— not a contradiction; `baseline_scores.json` carries both. Assert against 0.4834 on
+valid; 0.4827 sits inside the ±0.001 band.
+
+`submit.py --check --split test` (170,588 rows aligned) and `--score --split valid`
+(124,909 rows -> GAUC 0.6691 | nDCG@5 0.5367 | primary 0.6029) were both run for real as
+subprocesses during Block 10 (#18) — V-9.
+
+Superseded in practice by #10, which went well past this ticket's scope (the firewall,
+`preflight.py`, the leakage checker). This ticket stayed `open` as bookkeeping drift; it
+was answered the moment #10 landed.

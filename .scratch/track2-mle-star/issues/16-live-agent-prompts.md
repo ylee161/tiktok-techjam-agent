@@ -34,7 +34,9 @@ more fixture stub.
 
 ## Real bugs found running this (not hypothetical — hit live, fixed, regression-tested)
 
-1. **GitHub Models' litellm provider chokes on non-ASCII text.** A plain em-dash (—,
+1. **GitHub Models' litellm provider chokes on non-ASCII text.**
+   ⚠️ **MISDIAGNOSED — corrected 28 Aug during the M8 measurement, see the
+   "Correction" section at the bottom of this ticket.** A plain em-dash (—,
    U+2014) in a few prompt/corpus strings produced
    `'ascii' codec can't encode character '—'` from GitHub's client, exhausting
    retries and forcing degraded mode. #13's router handled it gracefully (that's
@@ -50,10 +52,11 @@ more fixture stub.
 3. **`.env` was never actually loaded into the process environment.** `router.py`
    read `os.environ` directly; nothing sourced `.env`, so `build_router()` silently saw
    zero keys even with real ones on disk. Added `python-dotenv` auto-load at import
-   time (`override=False`, so a real shell-exported var always wins). This is also how
-   it was discovered that a **second real key is now registered** — GitHub Models, not
-   just Qwen — beyond what CHECKLIST P0's "still just the one Qwen key" note says;
-   that note is now stale but wasn't updated here (out of scope for this ticket).
+   time (`override=False`, so a real shell-exported var always wins).
+   ⚠️ This ticket originally added here that the dotenv fix "discovered a **second real
+   key is now registered** — GitHub Models". **That was wrong** — see the Correction
+   below. CHECKLIST P0's "still just the one Qwen key" note was never stale; it was
+   right all along.
 
 ## Verification (all real where it counts — `tests/test_context_packet.py` 6/6,
 `tests/test_roles.py` 13/13 fast + 1 slow, `tests/test_run_iteration.py`'s live-path
@@ -96,3 +99,58 @@ it names an unimplemented one). No LLM-authored training code executes through t
 path. That gap is #17's job — "the agent receives only the seeded proposal, never
 hand-built censored-head code" is a #17 acceptance criterion that would be undermined by
 closing it here.
+
+
+---
+
+## Correction (28 Aug) — the em-dash bug was misdiagnosed, and there is no second key
+
+Found while closing Block 6's `[~]` M8 item (`measure_m8_rate_limits.py`), which is the
+first thing that ever pointed a *minimal, provably ASCII-clean* prompt at each provider
+individually.
+
+**What was actually wrong.** `.env` is a filled-in copy of `.env.example`, and that
+template had a trailing comment on a key line:
+
+```
+GITHUB_API_KEY=                # GitHub Models — token needs `models:read`
+```
+
+python-dotenv parsed **the entire trailing comment as the value**. So
+`os.environ['GITHUB_API_KEY']` was literally the string
+`'# GitHub Models — token needs `models:read`'`. Two consequences, both real:
+
+1. `registered_providers()` tested only truthiness, so **github was admitted to the
+   failover ring as a registered provider** — every `complete()` call burned a retry on
+   a deployment that could never succeed, and the "key count" was inflated by one.
+2. That comment string contains an em-dash. It went into the request as the API key,
+   and GitHub's client raised `'ascii' codec can't encode character '\u2014'`.
+
+**Why bug #1 above was a misdiagnosis.** The error message named an em-dash, and there
+were em-dashes in `prompts.py`, so the conclusion drawn was "this provider rejects
+non-ASCII prompt text." The disproof is one line: sending the pure-ASCII prompt
+`"Reply with the single word: ok"` to `github` reproduces **the identical error**, at
+the identical offset. The prompt was never the cause. The em-dash was in the *key*.
+
+**What was done about it.**
+- `router._is_real_key()` — a value that is blank after stripping, or starts with `#`
+  (a swallowed comment), no longer counts as a key. Better to under-count providers than
+  to put a guaranteed-failing deployment into the failover ring posing as capacity.
+- `build_model_list()` now `.strip()`s key values (trailing newlines get concatenated
+  into the `Authorization` header and 401 on some providers — same family of bug).
+- `.env.example`'s key lines are now bare (`VAR=`), comments moved to their own lines,
+  **plus** `test_env_example_has_no_trailing_comments_on_key_lines` asserting against the
+  template itself — otherwise the next person to copy it recreates the bug.
+- `test_placeholder_and_comment_values_are_not_treated_as_keys` regression-tests the
+  parsing case directly. `tests/test_router.py` is 12/12 (was 9/9).
+
+**What was *not* undone.** `discovery._ascii_sanitize()` and
+`test_llm_facing_text_is_pure_ascii_for_provider_compatibility` stay. They were built on
+a wrong premise, but sending plain ASCII to flaky free-tier providers is defensible on
+its own merits and costs nothing. Kept deliberately, with the premise corrected here
+rather than the code quietly deleted.
+
+**Net effect on the key count: the pool is one real key (Qwen), exactly as P0 said.** It
+serves two deployments (`qwen` and `deepseek_maas`, same key, different model slugs on
+the same MaaS gateway). The other five provider slots have no key and are reported as
+unmeasured, not guessed.

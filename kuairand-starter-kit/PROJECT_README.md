@@ -40,6 +40,9 @@ python3 -m pytest -q                     # everything, including real end-to-end
 python3 run_discovery_p3_block9.py       # ticket #17: agent discovers the censored-head candidate
 python3 run_final_p3_block10.py          # ticket #18: the final run + submission
 python3 generate_writeup.py              # regenerate writeup/ from the real ledgers
+
+python3 audit_standing_rules.py          # verify CHECKLIST's 7 standing rules (read-only, seconds)
+python3 measure_m8_rate_limits.py        # M8: measure real RPM per keyed provider (live calls)
 ```
 
 Needs at least one registered LLM provider key in `.env` (see `.env.example`) to
@@ -49,4 +52,26 @@ deterministic fallback rather than stalling (`agent/router.py`).
 ## The four things that are never cut
 
 The firewall · the veto · the checkers · the run logs. See `CHECKLIST.md`'s
-standing rules for what each of those means mechanically, not just as a slogan.
+standing rules for what each of those means mechanically, not just as a slogan —
+and run `audit_standing_rules.py` to check all seven of them yourself in a few
+seconds (`standing_rules_audit.json`, currently 7/7). An unticked checkbox and an
+unmet rule look identical in a markdown file; that script is what separates them.
+
+## Honesty notes (read these before the results)
+
+This build reports its misses in the same place as its wins:
+
+- **Gate 2 tied.** The rolling-origin `h_select` did *not* out-rank plain
+  `val_primary` on the planted-variant test (0.333 concordance each). Accepted as
+  a known risk rather than re-run until it passed — issue `#11`.
+- **The agent's own candidate lost to the baseline.** #17's censored regression
+  scored `h_select=0.5529` against the `fm` floor's `0.6069`. A real negative
+  result, reported as one.
+- **The submitted checkpoint is `fm` itself.** Nothing in Block 10's
+  session-scoped search beat it by ε, so nothing replaced it — which is the
+  champion floor working as designed (V-21): the submission is provably no worse
+  than the baseline.
+- **One factual error in our own build log, found and corrected.** An apparent
+  second provider key was a `.env.example` comment that `python-dotenv` parsed as
+  a value, and it had caused a real misdiagnosis. Corrected in place with the
+  original claim left visible — issue `#16`'s "Correction" section.

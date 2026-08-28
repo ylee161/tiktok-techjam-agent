@@ -93,6 +93,19 @@ The build itself is the handoff, not part of this map.
   endpoint during the Block 5 port (see `.env.example`'s DeepSeek section for the two
   options). Get the exact DeepSeek model slug on the gateway before committing to this.
 
+- **Ticket status reconciliation (28 Aug).** Tickets 03, 04, 07, 08, 09 were still marked
+  `open` long after the work they specify had shipped in blocks #10/#11 — bookkeeping
+  drift, not real frontier. All five now `resolved` with their measured answers recorded
+  under `## Answer`. Ticket 06 (what the agent is told) resolved as **option 2 — task
+  definition only, both the dead-ends table and the ranked idea list withheld** — settled
+  de facto by `context_packet.build_packet()` and verifiable by grep, and the reason #17's
+  discovery trace is evidence of anything. Ticket 02 (pre-existing code) retriaged
+  `needs-info` with a partial answer: only the organizers can rule, but #14's hybrid
+  (infra ported, everything AURA-specific written during the event) shrank the downside
+  from "a day" to "a few hours". Ticket 01 (webinar) retriaged `ready-for-human` with a
+  build-informed priority order — the metric contradiction is the question that matters
+  most now that everything has been measured against the starter kit's reading.
+
 ## Not yet specified
 
 - **Ensemble phase under the new h(s).** MLE-STAR phase 3 selects ensemble plans by
@@ -101,9 +114,15 @@ The build itself is the handoff, not part of this map.
   ensemble phase entirely and submits the single best checkpoint (§10, S2 note).
 - **Block registry contents (M7).** `factorial_ablation` has nothing to enumerate yet —
   the concrete list of `solution.py` ablation blocks is an S2 task, not decided here.
-- **Measured free-tier TPM/RPM ceilings per provider (M8).** The router defence is
-  untested arithmetic until S2 measures it, and depends on how many providers S0 actually
-  manages to register beyond the one confirmed Qwen key.
+- ~~**Measured free-tier TPM/RPM ceilings per provider (M8).**~~ **Closed 28 Aug** —
+  measured for real (`m8_rate_limits.json`): `qwen` ~3.5 s/req (~17 RPM),
+  `deepseek_maas` ~0.66 s/req (~91 RPM), 0 errors, 5 requests each. The remaining five
+  slots have no key and are reported unmeasured, not estimated. It also settled the
+  "how many providers did S0 actually register" half of this item: **one** — the Qwen
+  key, serving two model slugs on the same gateway. An apparent second key (GitHub
+  Models) turned out to be a `.env.example` comment that python-dotenv parsed as a
+  value; it had entered the failover ring posing as capacity. Fixed at the cause; see
+  issue #16's Correction.
 - **Demo and presentation artifact.** 10% of score. Shape depends on the ledger schema,
   which is now fixed as an S1 deliverable (§10, block 3) rather than an open question —
   but the artifact itself (README, `program.md`, Devpost, demo script) is drafted in S3.

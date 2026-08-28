@@ -1,8 +1,8 @@
 # What exactly is the agent told?
 
 Type: grilling
-Status: open
-Blocked by: 01
+Status: resolved
+Blocked by: — (was 01; see Answer — the choice made is safe under every possible answer to 01)
 
 ## Question
 
@@ -32,4 +32,33 @@ whole autonomy story rests on being visibly strict here.
 
 ## Answer
 
-_(record here, then resolve)_
+**Option 2 — task definition only, dead ends *and* ranked idea list both withheld.**
+The strictest of the three, stricter than the "defensible middle" this ticket predicted
+would win. Settled by the implementation (#16) rather than by argument, and verifiable in
+code rather than asserted:
+
+`agent/context_packet.py::build_packet()` assembles, per iteration, exactly three things
+from **current state**: the champion's status, summaries of the last
+`RECENT_HISTORY_WINDOW = 3` iterations, and the block registry. Grepping `prompts.py` and
+`context_packet.py` for the README's dead-ends table or its ranked untried-idea list
+returns **nothing** — neither is anywhere in the prompt path. `A_retriever` reads a
+static local corpus of 12 short recsys abstracts (`prompts.LOCAL_CORPUS`), not the
+starter-kit README.
+
+**Why this is the honest claim and not a costly purity stunt:** it is what makes #17's
+result reportable at all. The agent reached its censored-regression hypothesis through 4
+real `test_label_hypothesis()` tool calls (30 s / 80%-duration / 50%-duration / 60 s
+thresholds, none of them the real rule), with its reasoning logged *before* each
+agreement rate. That trace is only evidence of discovery because the answer was not in
+the packet. The predicted cost was also paid honestly and is visible in the ledger: the
+Block 10 run re-derived and re-confirmed `base` repeatedly rather than skipping known-flat
+directions.
+
+**On the dependency.** This ticket was marked blocked by 01 item 7 (who counts
+interventions). It is not, in the end: option 2 is the *most* conservative choice, so it
+stays defensible under every possible answer to that question. Unblocking it did not
+require the webinar.
+
+**Stated in the write-up**, as the ticket demanded it must be: `writeup/autonomy_claim.md`
+and `writeup/data_card.md` (which documents that `build_packet()` never accepts a
+`user_id` or a raw row — aggregate by construction, not by redaction).

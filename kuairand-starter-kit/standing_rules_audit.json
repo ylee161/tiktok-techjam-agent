@@ -1,0 +1,41 @@
+{
+  "checked": 7,
+  "failed": 0,
+  "results": [
+    {
+      "rule": "1. Commit after every completed block",
+      "pass": true,
+      "detail": "every block ticket #10-#18 appears in git log; 11 commits, missing=none"
+    },
+    {
+      "rule": "2. Never cut: firewall / veto / checkers / run logs",
+      "pass": true,
+      "detail": "all four present and non-vestigial; 3 real ledger file(s): ['ledger_p1_demo.jsonl', 'ledger_p3_block10_final.jsonl', 'ledger_p3_block9_discovery.jsonl']; problems=none"
+    },
+    {
+      "rule": "3. Cut order respected (bonus datasets -> privacy extras -> heads -> retrieval)",
+      "pass": true,
+      "detail": "cuts taken from the correct end: bonus datasets (#1) and privacy extras (#2) declined; multi-task heads (#3) survive as solution.BLOCK_REGISTRY entries and retrieval targeting (#4) survives as A_retriever. No out-of-order cut."
+    },
+    {
+      "rule": "4. No user record reaches an LLM (aggregate by construction)",
+      "pass": true,
+      "detail": "build_packet() signature accepts no per-user/per-row argument (params: state: dict, block_registry=None, available_tools=None,                   recent_history=N...); leaky=none"
+    },
+    {
+      "rule": "5. Two scores always both logged (h_select + val_primary)",
+      "pass": true,
+      "detail": "ledger.SCHEMA declares both; 10/10 real ledger rows across 3 file(s) carry both fields"
+    },
+    {
+      "rule": "6. Deterministic code owns evaluation; the LLM never grades its own result",
+      "pass": true,
+      "detail": "AST scan: no scoring module imports an LLM client or the agent package (offenders=none); evaluate.py touched by 1 commit(s) (1 == initial import only, never modified)"
+    },
+    {
+      "rule": "7. Never merge train+validation for training",
+      "pass": true,
+      "detail": "every declared fold train-window ends on or before 20220421 (found ends: ['20220414', '20220421']); violations=none"
+    }
+  ]
+}

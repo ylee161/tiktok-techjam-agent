@@ -1,0 +1,34 @@
+{
+  "n_requests_per_provider": 5,
+  "registered_and_measured": [
+    "deepseek_maas",
+    "qwen"
+  ],
+  "unregistered_not_measured": [
+    "cerebras",
+    "gemini",
+    "github",
+    "groq",
+    "openrouter"
+  ],
+  "total_wall_clock_s": 20.925768852233887,
+  "results": {
+    "qwen": {
+      "provider_id": "qwen",
+      "n_requests": 5,
+      "errors": 0,
+      "mean_latency_s": 3.5243098248029128,
+      "estimated_rpm_ceiling": 17.024609918725105,
+      "measured_wall_clock_s": 17.621593236923218
+    },
+    "deepseek_maas": {
+      "provider_id": "deepseek_maas",
+      "n_requests": 5,
+      "errors": 0,
+      "mean_latency_s": 0.6567714416072704,
+      "estimated_rpm_ceiling": 91.35598200367275,
+      "measured_wall_clock_s": 3.283874750137329
+    }
+  },
+  "caveat": "Coarse latency-derived RPM estimate from 5 minimal requests per provider, not a saturation stress test. errors>0 on a row means that provider rejected or failed the ping \u2014 read the row, do not read the rpm estimate alone."
+}

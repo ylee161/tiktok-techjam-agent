@@ -1,7 +1,7 @@
 # Token and GPU-hour accounting
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 
 ## Question
@@ -25,4 +25,26 @@ after a converged run means re-running.
 
 ## Answer
 
-_(record here, then resolve)_
+**Resolved by Block 3 (#11), 28 Aug — instrumented before the first real run, as the
+ticket demanded.**
+
+- **Per-call token accounting** through the LiteLLM router path: `router.complete()`
+  returns `tokens_in`/`tokens_out` from `resp.usage` on every call, summed into the ledger
+  row. Attribution by role is available because each `A_*` role logs its own call
+  (`agent/roles.py`); the Block 10 run's `A_ablation` + `A_coder` usage is summed per
+  iteration. Degraded (fallback) calls report **0, not `None`** — deliberately, so
+  "no LLM was used" never reads as "not measured".
+- **Wall-clock and device time per candidate**: `runtime_s` and `peak_memory_mb`
+  (`tracemalloc`) on every ledger row.
+- **GPU-hours ≈ 0, stated loudly** — as the ticket asked. Every model in this build is
+  plain numpy on CPU. `writeup/resource_table.md`, generated from the real ledger:
+  **10,963 tokens_in / 12,852 tokens_out / 829.8 s total runtime / GPU-hours 0.0000**
+  across 10 real ledger rows.
+- **A budget the agent can read**: `agent/config.py` + `agent/loop_guard.py`
+  (`should_exit_outer()`, `lower_k()`) — the loop reasons against remaining
+  iteration/wall-clock budget and logs the decision.
+
+⚠️ One honest qualifier for the writeup: the 50-iteration / 6-hour budget those numbers
+are measured against is a **planning assumption**, not a confirmed constraint — the PDF
+says "Compute budget: TBD" and question O2 (ticket 01) never got an answer. Labelled as
+such in `config.py`, `run_final_p3_block10.py`, and `writeup/program.md`.

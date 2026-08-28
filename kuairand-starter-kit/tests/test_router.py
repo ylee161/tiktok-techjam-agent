@@ -39,6 +39,53 @@ def test_registered_providers_reads_env_only():
     assert names == {'qwen', 'deepseek_maas'}
 
 
+def test_placeholder_and_comment_values_are_not_treated_as_keys():
+    """回归测试：M8 真实测量时踩到的坑（见 `m8_rate_limits.json`）。
+
+    `.env` 从 `.env.example` 拷贝而来，example 里 `GITHUB_API_KEY=` 行尾带着注释
+    `# GitHub Models - token needs ...`，python-dotenv 把整串注释当成了值。于是
+    `env.get()` truthy，github 被当作"已注册 provider"进了 failover ring：每次
+    `complete()` 白烧一次必然失败的重试，而且注释里的 em-dash 让 GitHub client 抛
+    `'ascii' codec can't encode character`——#16 据此误诊为"provider 不吃 prompt 里
+    的非 ASCII"。有值 != 是 key。
+    """
+    env = {'QWEN_API_KEY': 'sk-real',
+            # 被 dotenv 吞进来的行尾注释（真实踩到的那一种）
+            'GITHUB_API_KEY': '# GitHub Models - token needs `models:read`',
+            # 纯空白，同样不是 key
+            'GROQ_API_KEY': '   \n'}
+    names = {p['name'] for p in R.registered_providers(env)}
+    assert 'github' not in names, "a swallowed trailing comment must not count as a key"
+    assert 'groq' not in names, "a whitespace-only value must not count as a key"
+    assert names == {'qwen', 'deepseek_maas'}
+
+
+def test_env_example_has_no_trailing_comments_on_key_lines():
+    """治本的那一半：只要 `.env.example` 里还有 `VAR=  # comment` 这种行，
+    任何人拷贝一份就会重新造出上面那个 bug。所以直接对模板本身下断言。
+    """
+    import io as _io
+    example = os.path.join(os.path.dirname(KIT_ROOT), '.env.example')
+    if not os.path.isfile(example):
+        pytest.skip('.env.example not present')
+    for i, line in enumerate(_io.open(example, encoding='utf-8'), 1):
+        line = line.rstrip('\n')
+        if line.lstrip().startswith('#') or '=' not in line:
+            continue    # 整行注释 / 空行，随便写什么都行
+        value = line.split('=', 1)[1]
+        assert '#' not in value, (
+            f'.env.example:{i}: key line has a trailing comment, which python-dotenv '
+            f'parses as the value -> a copied .env registers a fake provider. '
+            f'Put the comment on its own line above. Offending line: {line!r}')
+
+
+def test_key_values_are_stripped_before_reaching_the_provider():
+    """尾随空格/换行会被原样拼进 Authorization header，某些 provider 因此 401。"""
+    spec = [{'name': 'x', 'model': 'openai/fake', 'api_key_env': 'K'}]
+    ml = R.build_model_list(spec, env={'K': '  sk-padded\n'})
+    assert ml[0]['litellm_params']['api_key'] == 'sk-padded'
+
+
 def test_build_model_list_is_pure_data_no_hardcoded_branching():
     """新增一个 provider 只需要在 PROVIDER_SPECS 追加一行数据——用一个跟
     PROVIDER_SPECS 里任何现有条目都不同名的临时 spec 证明 build_model_list()

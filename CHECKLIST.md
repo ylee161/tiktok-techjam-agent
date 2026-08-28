@@ -42,13 +42,33 @@ dependency chain is:
 
 ## Standing rules — true in every phase
 
-- [ ] Commit and push after every completed block (bus factor is 1)
-- [ ] **Never cut:** the firewall · the veto · the checkers · the run logs
-- [ ] **Cut order if P1 slips:** bonus datasets → privacy extras → multi-task heads → retrieval targeting
-- [ ] No user record ever reaches a free-tier LLM — only the DP + k-anonymised data card
-- [ ] Two scores, always both logged: `h_select` governs the **search**, `val_primary` governs the **submission**
-- [ ] Deterministic code owns evaluation. The LLM never grades its own result.
-- [ ] **Never merge train+validation for training.** Train on `20220408–20220421` only; validation `20220422–20220428` is tuning/early-stopping/`h(s)`-check signal only — for both the rolling-origin folds and the final submission model. Confirmed dramatic-drop mistake if violated.
+> **All seven verified mechanically, 28 Aug — `audit_standing_rules.py` → `standing_rules_audit.json`, 7/7 PASS.**
+> These sat unticked through P0–P3 because a standing rule isn't a task you finish. But each
+> one is a *checkable property*, and an unticked box is indistinguishable from an unmet one.
+> The script is read-only (no training, no LLM calls, no network), runs in seconds, and is
+> rerunnable by anyone — so the writeup's claim is "verified", not "we were careful".
+
+- [x] Commit and push after every completed block (bus factor is 1) — every block ticket
+      `#10`–`#18` appears in `git log` (11 commits, none missing)
+- [x] **Never cut:** the firewall · the veto · the checkers · the run logs — all four present
+      and non-vestigial (`firewall.load`/`load_random_log`, `harness`'s veto, `preflight`'s
+      `check_*`, `ledger.SCHEMA`), plus 3 real `ledger_*.jsonl` files on disk
+- [x] **Cut order if P1 slips:** bonus datasets → privacy extras → multi-task heads → retrieval
+      targeting — P1 didn't slip; the two cuts actually taken are the **first two** in this
+      order, and positions 3–4 survive (`solution.BLOCK_REGISTRY`, `A_retriever`). No
+      out-of-order cut
+- [x] No user record ever reaches a free-tier LLM — only the DP + k-anonymised data card —
+      `build_packet()`'s signature accepts no `user_id`/row/record argument at all: aggregate
+      **by construction**, not by redaction (`writeup/data_card.md`)
+- [x] Two scores, always both logged: `h_select` governs the **search**, `val_primary` governs
+      the **submission** — declared in `ledger.SCHEMA` and present on **10/10** real ledger rows
+- [x] Deterministic code owns evaluation. The LLM never grades its own result. — AST scan:
+      none of `evaluate/harness/tools/ledger/firewall.py` imports `litellm`/`openai`/
+      `anthropic` **or the `agent` package**; `evaluate.py` has exactly 1 commit (its initial
+      import — never modified, as the Deferred section swears)
+- [x] **Never merge train+validation for training.** Train on `20220408–20220421` only; validation `20220422–20220428` is tuning/early-stopping/`h(s)`-check signal only — for both the rolling-origin folds and the final submission model. Confirmed dramatic-drop mistake if violated.
+      — every declared fold train-window ends on or before `20220421` (measured ends:
+      `20220414`, `20220421`); the check fails the moment one reaches into the valid split
 
 ---
 
@@ -76,12 +96,31 @@ your control, which is why they come first.
       Caveat: this is a diff against the local file's own claimed freshness, not a live
       re-fetch — no Feishu/Devpost URL for the doc is recorded anywhere in the repo, so an
       actual re-pull needs that link from the operator
-- [ ] Webinar (28 Aug, 14:00–14:45 SGT) — five questions, in priority order:
-  - [ ] **O2 — compute budget.** Wall-clock? GPU-hours? Token cap? Iteration cap? ("TBD" today)
-  - [ ] **O3 — intervention counting.** Does a `seek_help` the agent raised itself count against us?
-  - [ ] O4 — iteration unit for ε/N: outer step or inner candidate?
-  - [ ] O5 — random-exposure log legality for the veto
-  - [ ] O6 — pre-existing code (AOI-agent is our own repo) — for the record
+- [ ] 🧑 **Webinar (28 Aug, 14:00–14:45 SGT) — OPERATOR-ONLY. The single item on this
+      checklist that no agent can close.** Issue `01` is retriaged `ready-for-human` and now
+      carries a **build-informed** priority order (the original ordering was written before
+      anything was measured; the priorities changed once it was). Ask in this order:
+  - [ ] 🔴 **O1 — metric contradiction. ASK THIS FIRST.** Prose says NDCG@10 / Recall@50 with
+        `click`; `evaluate.py`/`data.py` pin GAUC / nDCG@5 with `long_view`. **Every number in
+        this repo assumes the starter kit is authoritative.** If it isn't, the entire results
+        table is against the wrong metric. Highest-consequence question by a wide margin —
+        it was #2 on the old list and should have been #1
+  - [ ] **O2 — compute budget** ("TBD"). The 50-iteration / 6-hour figure is a *labelled
+        planning assumption*, not a fact. A real answer is also what would justify a longer
+        final run than Block 10's session-scoped one
+  - [ ] **O3 — final submission selection.** §2.2 ("agent designates") vs §2.6
+        ("validation-best checkpoint"). We built §2.6 and assert it at write time (V-17);
+        §2.2 would mean revisiting that assertion
+  - [ ] **O4 — intervention counting.** `writeup/autonomy_claim.md` claims "one operator,
+        three interventions" under *our own* stated definition. An answer makes it safe
+        rather than merely well-argued
+  - [ ] O5 — random-exposure log legality for the veto — we already clamp to ≤20220428 (the
+        conservative reading), so an answer can only ever relax our position
+  - [ ] O6 — pre-existing code (AOI-agent is our own repo) — exposure now **small**: #14 took
+        the hybrid path (generic infra ported, everything AURA-specific written during the
+        event), so the worst case is hours, not a day. See issue `02` (`needs-info`)
+  - [ ] O7 — iteration unit for ε/N: outer step or inner candidate? — lowest stakes now; the
+        run converged at `convergence_streak=5`, clear of either reading
 
 ### Environment
 
@@ -89,7 +128,10 @@ your control, which is why they come first.
       a plan written for 15–20 pooled quotas. Groq · Cerebras · Gemini · OpenRouter ·
       GitHub Models · Trae. ~40 min, free, no card. Signup can gate on phone/email verification.
       **Operator confirmed (27 Aug): still just the one Qwen key**, not registering more
-      right now — closed as "operator's call," not as done. `13-llm-router-fallback.md`'s
+      right now — closed as "operator's call," not as done. **Re-confirmed correct 28 Aug**
+      by the M8 measurement (P2 Block 6): a claim in Block 8 that a second key had appeared
+      turned out to be a `.env.example` comment parsed as a value. One key it is — serving
+      two model slugs (`qwen`, `deepseek_maas`) on the same gateway. `13-llm-router-fallback.md`'s
       degraded-mode path (deterministic proposer keeps the loop alive with zero keys) is the
       real mitigation if this stays at one key into P2
 - [x] **Clone AOI-agent and actually execute it** (M10). Owner's read: *"exists but may not run."*
@@ -268,13 +310,41 @@ not on every item being green.**
 - [x] Simulated rate-limit on provider #1 → automatic failover, invisible to the caller — **V-13**
 - [x] With **all** keys revoked, the deterministic proposer keeps the loop alive (logged as
       degraded) — **V-13**
-- [~] Measure actual TPM/RPM ceilings per provider (M8) — `measure_rate_limit()` exists and
-      works, but only Qwen has a real key to measure against (operator call, P0); the other
-      6 slots stay unmeasured until more keys land — genuinely partial, not swept under
+- [x] Measure actual TPM/RPM ceilings per provider (M8) — **measured for real, 28 Aug**
+      (`measure_m8_rate_limits.py` → `m8_rate_limits.json`): every slot that has a key now
+      has a real measurement point, which is what M8 asked for. 5 minimal requests each,
+      0 errors: `qwen` **mean 3.52 s/req ≈ 17 RPM**, `deepseek_maas` **mean 0.66 s/req
+      ≈ 91 RPM**. The remaining 5 slots have no key (operator's P0 call) and are reported
+      as *unmeasured*, not guessed. Caveat stated in the JSON: a coarse latency-derived
+      estimate, not a saturation stress test.
+      **This measurement caught a real bug — see the correction below.**
 - [x] Adding a provider is a config/key entry, not a code change
 
-> `kuairand-starter-kit/agent/router.py` + `tests/test_router.py` (9/9 passing, all offline
-> via litellm's `mock_response`). See issue #13.
+> `kuairand-starter-kit/agent/router.py` + `tests/test_router.py` (**12/12** passing, all
+> offline via litellm's `mock_response`). See issue #13.
+
+> **⚠️ Correction found by the M8 run (28 Aug) — a claim elsewhere in this checklist was
+> wrong.** Block 8's note below says the `python-dotenv` fix "surfaced a **second real key**
+> already registered (GitHub Models) beyond P0's 'still just Qwen'". **It did not.** `.env`
+> is a copy of `.env.example`, whose `GITHUB_API_KEY=` line carried a trailing comment;
+> python-dotenv parsed that whole comment as the *value*. So the "key" was literally the
+> string ``'# GitHub Models — token needs `models:read`'``. Two real consequences:
+> `registered_providers()` only tested truthiness, so **github entered the failover ring as
+> a registered provider and burned a retry on every call**; and the em-dash inside that
+> comment — sent as the API key — is what actually raised
+> `'ascii' codec can't encode character '\u2014'`. #16 read that error as *"GitHub Models
+> rejects non-ASCII prompt text"* and built an ASCII sanitizer around it. One line disproves
+> it: a **pure-ASCII** prompt reproduces the identical error. The em-dash was in the key,
+> never the prompt.
+> **Fixed:** `router._is_real_key()` (blank-after-strip or `#`-leading is not a key),
+> `build_model_list()` strips key values, `.env.example`'s key lines are bare with comments
+> moved above them, plus 3 regression tests — one of which asserts against `.env.example`
+> **itself**, so copying the template can't recreate the bug. `discovery._ascii_sanitize()`
+> is deliberately **kept** (sending plain ASCII to flaky free-tier providers is defensible
+> on its own merits) with the premise corrected rather than the code quietly deleted.
+> **Net: the pool is one real key (Qwen), exactly as P0 said — serving two deployments
+> (`qwen`, `deepseek_maas`) on the same MaaS gateway. P0's note was never stale.**
+> Full record in issue #16's "Correction" section.
 
 ### Block 7 — Seeds + champion floor (`run_iteration` stub) · `#15` · ~1 h · needs `#11` + `#14` · **done**
 
@@ -321,8 +391,11 @@ not on every item being green.**
 > em-dash (fixed, ASCII-only guard test added); `A_ablation` had no degraded-mode fallback
 > and would have crashed the outer loop on a transient provider failure (fixed, matches
 > every other role now). Also found `.env` was never actually loaded into the process —
-> added `python-dotenv` auto-load, which surfaced a **second real key already registered**
-> (GitHub Models) beyond P0's "still just Qwen" note. Full detail in issue #16.
+> added `python-dotenv` auto-load. ⚠️ This ticket originally recorded that the dotenv fix
+> "surfaced a second real key already registered (GitHub Models)" — **that was wrong, see
+> the Block 6 correction above**: it surfaced a swallowed `.env.example` comment posing as a
+> key. The key pool is one Qwen key, as P0 always said. Full detail in issue #16, including
+> why the em-dash bug in this same list was misdiagnosed.
 
 **P2 exits by starting a full convergence run.** Start it before any long break — an agent
 run is the only thing that parallelises with a solo builder.
