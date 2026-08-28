@@ -300,18 +300,40 @@ not on every item being green.**
 > deliberate scope line against #16/#17 (hypothesis source is still a fixture; no
 > LLM-authored code executes yet).
 
-### Block 8 — Agent roles + prompts · `#16` · ~2 h · needs `#15` + `#13`
+### Block 8 — Agent roles + prompts · `#16` · ~2 h · needs `#15` + `#13` · **done**
 
-- [ ] Six roles wired: `A_retriever` · `A_init` · `A_ablation` · `A_coder` · `A_debugger` ·
+- [x] Six roles wired: `A_retriever` · `A_init` · `A_ablation` · `A_coder` · `A_debugger` ·
       `A_ens_planner` (optional 7th `A_summarize` on the cheapest model)
-- [ ] Static local corpus of 10–15 pasted recsys abstracts for `A_retriever` (no live web)
-- [ ] Every iteration starts from a **bounded context packet**, not an accumulated transcript
-- [ ] Assert the assembled packet is under a fixed token ceiling **before every call** — **V-19**
-- [ ] A live free-tier call **replaces the Block 7 stub** and produces a real diff that
-      flows through `run_iteration()` end-to-end with no stub left in the path
+- [x] Static local corpus of 10–15 pasted recsys abstracts for `A_retriever` (no live web) —
+      12 original short abstracts, `agent/prompts.py:LOCAL_CORPUS`
+- [x] Every iteration starts from a **bounded context packet**, not an accumulated transcript —
+      confirmed flat packet size at 10,000 fake history entries vs 3
+- [x] Assert the assembled packet is under a fixed token ceiling **before every call** — **V-19**
+- [x] A live free-tier call **replaces the Block 7 stub** and produces a real diff that
+      flows through `run_iteration()` end-to-end with no stub left in the path — confirmed
+      5 real live-provider runs (`qwen` ×3, `deepseek_maas` ×2), real FM training, real
+      ledger rows each time
+
+> `kuairand-starter-kit/agent/{prompts,context_packet,roles}.py` +
+> `run_iteration.make_full_live_iteration_fn()`. Two real bugs found and fixed running the
+> live path for real (not hypothetical): GitHub Models' provider chokes on a non-ASCII
+> em-dash (fixed, ASCII-only guard test added); `A_ablation` had no degraded-mode fallback
+> and would have crashed the outer loop on a transient provider failure (fixed, matches
+> every other role now). Also found `.env` was never actually loaded into the process —
+> added `python-dotenv` auto-load, which surfaced a **second real key already registered**
+> (GitHub Models) beyond P0's "still just Qwen" note. Full detail in issue #16.
 
 **P2 exits by starting a full convergence run.** Start it before any long break — an agent
 run is the only thing that parallelises with a solo builder.
+
+**P2 status (28 Aug): all four blocks done** — chassis (#14), router (#13), champion floor
+(#15), live agent prompts (#16). 72 P2 tests passing across
+`tests/test_{chassis,router,run_iteration,solution,context_packet,roles}.py` (mix of fast/
+mocked and real end-to-end with real FM training + real live LLM calls). P2's own exit line
+("starts a full convergence run") is **not** done here — that's P3 Block 10's job (the
+final run), deliberately left to its own ticket rather than folded in. `model`/`loss` block
+candidates (censored head, listwise, sequences) stay unimplemented by design — #17's "agent
+discovers it itself" boundary, not a P2 gap.
 
 ---
 

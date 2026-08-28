@@ -17,10 +17,25 @@ import itertools
 import logging
 import os
 import time
+from pathlib import Path
 
 from litellm import Router
 
 logger = logging.getLogger(__name__)
+
+# `.env.example`'s own instructions say "copy to .env (gitignored, never committed)".
+# `registered_providers()`/`build_router()` read `os.environ`, so that file has to
+# actually be loaded into the process env somewhere — do it once here at import time
+# rather than expecting every caller (chassis, tests, a plain REPL) to remember to
+# `source .env` first. `override=False`: a real shell-exported var always wins over
+# the file, so CI/production env injection isn't silently clobbered.
+try:
+    from dotenv import load_dotenv
+    _REPO_ROOT_ENV = Path(__file__).resolve().parent.parent.parent / '.env'
+    if _REPO_ROOT_ENV.is_file():
+        load_dotenv(_REPO_ROOT_ENV, override=False)
+except ImportError:
+    pass   # python-dotenv not installed: fall back to whatever's already in os.environ
 
 MODEL_GROUP = 'aura-proposer'
 
@@ -105,17 +120,24 @@ def complete(router, messages, deterministic_fallback=None, **kwargs):
         if deterministic_fallback is None:
             raise DegradedModeError("no provider keys registered and no fallback given")
         logger.warning("degraded mode: zero registered providers")
-        return {'degraded': True, 'content': deterministic_fallback(), 'provider': None}
+        return {'degraded': True, 'content': deterministic_fallback(), 'provider': None,
+                'tokens_in': 0, 'tokens_out': 0}
     try:
         resp = router.completion(model=MODEL_GROUP, messages=messages, **kwargs)
         provider_id = getattr(resp, '_hidden_params', {}).get('model_id')
+        usage = getattr(resp, 'usage', None)
+        # 账本的 tokens_in/tokens_out 字段（V-19 的 cost accounting 那一半）从这里来——
+        # degraded 调用没有真实 LLM 用量，是 0，不是 None（None 会被误读成"没测量"）。
+        tokens_in = getattr(usage, 'prompt_tokens', 0) if usage else 0
+        tokens_out = getattr(usage, 'completion_tokens', 0) if usage else 0
         return {'degraded': False, 'content': resp.choices[0].message.content,
-                'provider': provider_id}
+                'provider': provider_id, 'tokens_in': tokens_in, 'tokens_out': tokens_out}
     except Exception as e:
         if deterministic_fallback is None:
             raise
         logger.warning("degraded mode: all providers failed (%s)", e)
-        return {'degraded': True, 'content': deterministic_fallback(), 'provider': None}
+        return {'degraded': True, 'content': deterministic_fallback(), 'provider': None,
+                'tokens_in': 0, 'tokens_out': 0}
 
 
 # --------------------------------------------------------------------- M8: TPM/RPM ceilings

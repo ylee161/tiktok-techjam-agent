@@ -87,11 +87,87 @@ def run_iteration(data_dir, hypothesis, state, ledger_path=None, run_id=None,
 def make_iteration_fn(data_dir, hypothesis_pool=SEED_HYPOTHESIS_POOL, ledger_path=None,
                        **eval_kwargs):
     """把 `run_iteration()` 包成 `agent.chassis.run()` 要的 `iteration_fn(state) ->
-    dict` 形状。`hypothesis_pool` 循环喂——#16 接入真实 LLM 后，这里会换成
-    `agent.router.complete()` 解析出的提案，`run_iteration()` 本身不用改。
+    dict` 形状。`hypothesis_pool` 循环喂——这是 #15 的 fixture 路径。
+    `make_live_iteration_fn()`（下面）是 #16 的真实路径：同一个 `run_iteration()`
+    契约，hypothesis 来源换成一次真实 LLM 调用，不是循环器。
     """
     cycle = itertools.cycle(hypothesis_pool)
 
     def _fn(state):
         return run_iteration(data_dir, next(cycle), state, ledger_path=ledger_path, **eval_kwargs)
+    return _fn
+
+
+# --------------------------------------------------------------------- #16: live LLM hypothesis source
+def make_live_iteration_fn(data_dir, router, block_registry, runnable_variants=None,
+                            ledger_path=None, **eval_kwargs):
+    """#16 的交付：把 hypothesis 来源从 `SEED_HYPOTHESIS_POOL` 循环器换成
+    `agent.roles.a_init()` 的一次真实 LLM 调用（走 #13 的 router，rate-limit 时
+    自动 failover，全员失败时退化到 `router.deterministic_proposer()`——不管
+    LLM 端发生什么，`run_iteration()` 后面的契约都不变，"no stub left in the
+    path" 指的是 hypothesis 的*来源*不再是写死的池子，不是"永远拿到 LLM 答案"）。
+    """
+    from agent import roles   # 延迟 import：避免 chassis/run_iteration 的最小依赖链
+    # 拉 solution.py 拉着 harness/firewall 依赖，只有真的要走 live 路径的调用方才付这个代价
+    if runnable_variants is None:
+        import solution
+        runnable_variants = [c['name'] for c in solution.BLOCK_REGISTRY['features']['candidates']
+                              if c['implemented']]
+
+    def _fn(state):
+        init_result = roles.a_init(state, router, block_registry, runnable_variants)
+        hypothesis = init_result['hypothesis']
+        row = run_iteration(data_dir, hypothesis, state, ledger_path=ledger_path,
+                             tokens_in=init_result.get('tokens_in', 0),
+                             tokens_out=init_result.get('tokens_out', 0), **eval_kwargs)
+        row['llm_degraded'] = init_result['degraded']
+        row['llm_provider'] = init_result.get('provider')
+        return row
+    return _fn
+
+
+def make_full_live_iteration_fn(data_dir, router, block_registry, runnable_variants=None,
+                                 ledger_path=None, **eval_kwargs):
+    """#16's own ticket wording (issue #16, not just the CHECKLIST summary): "A_ablation
+    reads a real ablation table ... and produces a targeting decision", then "A_coder
+    produces a real diff ... replacing the ticket 15 stub", and "token/cost accounting
+    for each call appears in the ledger row". This is that fuller chain:
+    factorial_ablation() (real training, computed once and cached per iteration_fn
+    instance — re-running it every single outer iteration would mean 2 extra real FM
+    trains per iteration just to decide where to look next, which the ticket doesn't
+    ask for) -> A_ablation (targeting decision) -> A_coder (turns the decision into a
+    concrete runnable variant) -> run_iteration(), with both calls' token usage summed
+    into the ledger row's tokens_in/tokens_out.
+    """
+    from agent import roles
+    if runnable_variants is None:
+        import solution as _solution
+        runnable_variants = [c['name'] for c in _solution.BLOCK_REGISTRY['features']['candidates']
+                              if c['implemented']]
+
+    cache = {}
+
+    def _fn(state):
+        if 'ablation' not in cache:
+            import solution as _solution
+            cache['ablation'] = _solution.factorial_ablation(
+                data_dir, champion_h_B=state.get('champion_h_B'),
+                champion_unbiased=state.get('champion_unbiased'), **eval_kwargs)
+        ablation_call = roles.a_ablation(state, router, cache['ablation'])
+        targeting_text = (ablation_call['content'] if not ablation_call['degraded']
+                           else str(ablation_call['content']))
+
+        coder_call = roles.a_coder(state, router, targeting_text, runnable_variants)
+        hypothesis = coder_call['hypothesis']
+
+        tokens_in = ablation_call.get('tokens_in', 0) + coder_call.get('tokens_in', 0)
+        tokens_out = ablation_call.get('tokens_out', 0) + coder_call.get('tokens_out', 0)
+
+        row = run_iteration(data_dir, hypothesis, state, ledger_path=ledger_path,
+                             tokens_in=tokens_in, tokens_out=tokens_out, **eval_kwargs)
+        row['llm_degraded'] = coder_call['degraded']
+        row['llm_provider'] = coder_call.get('provider')
+        row['ablation_degraded'] = ablation_call['degraded']
+        row['ablation_provider'] = ablation_call.get('provider')
+        return row
     return _fn
