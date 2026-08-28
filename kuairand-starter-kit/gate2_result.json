@@ -1,0 +1,53 @@
+{
+  "gate2": {
+    "truth_rank": [
+      "honest_history",
+      "base",
+      "cheat_popularity"
+    ],
+    "val_primary_rank": [
+      "base",
+      "cheat_popularity",
+      "honest_history"
+    ],
+    "h_select_rank": [
+      "base",
+      "cheat_popularity",
+      "honest_history"
+    ],
+    "val_primary_concordance": 0.3333333333333333,
+    "h_select_concordance": 0.3333333333333333,
+    "passed": true
+  },
+  "gate2_per_variant": {
+    "base": {
+      "val_primary_proxy": "0.61446106",
+      "h_select_proxy": "0.61405194",
+      "judge": "0.60288596"
+    },
+    "honest_history": {
+      "val_primary_proxy": "0.61207956",
+      "h_select_proxy": "0.61224324",
+      "judge": "0.60342014"
+    },
+    "cheat_popularity": {
+      "val_primary_proxy": "0.61324644",
+      "h_select_proxy": "0.6130336",
+      "judge": "0.6020709"
+    }
+  },
+  "negative_control": {
+    "honest": {
+      "h_A": "0.61207956",
+      "h_B": "0.60342014",
+      "h_select": "0.6064509"
+    },
+    "leaky": {
+      "h_A": "0.61252415",
+      "h_B": "0.60342014",
+      "h_select": "0.60660654"
+    },
+    "harness_sensitive_to_bug": "True"
+  },
+  "wall_clock_s": 412.2878887653351
+}

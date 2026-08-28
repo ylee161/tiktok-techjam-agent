@@ -1,0 +1,13 @@
+{
+  "metrics": {
+    "GAUC": 0.5141511786974553,
+    "nDCG@5": 0.4721636933781814,
+    "primary": 0.49315743603781836,
+    "users": 22377,
+    "rows": 124909
+  },
+  "wall_clock_s": 9.034666061401367,
+  "peak_memory_mb": 107.766012,
+  "fm_baseline_s": 33.3,
+  "multiple_over_fm_baseline": 0.2713112931351762
+}
