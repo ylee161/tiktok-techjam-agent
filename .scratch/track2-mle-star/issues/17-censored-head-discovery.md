@@ -133,3 +133,61 @@ python3 run_discovery_p3_block9.py
 Tests: `tests/test_discovery.py` (22 fast/mocked + 1 real end-to-end),
 `tests/test_model_runner.py` (2 fast + 7 real end-to-end),
 `tests/test_harness.py`'s `score_fn` extension tests (2 fast + 2 real end-to-end).
+
+---
+
+## Follow-up (28 Aug): a real gap in the fold-failure path, found by running the slow suite
+
+Not a re-litigation of this ticket's result — the negative result stands. This is an
+infrastructure bug on the same path, found because the slow suite was actually run rather
+than trusted.
+
+**Symptom.** `tests/test_discovery.py::test_discovery_end_to_end_real_or_skip` failed:
+
+```
+RuntimeError: agent model fold failed (runtime_error):
+  RuntimeWarning: overflow encountered in multiply
+    user_emb[ui] -= lr * (grad * video_emb[vi] + reg * user_emb[ui])
+  IndexError: tuple index out of range   (at u_scores.shape[0])
+```
+
+**Root cause — a seam nobody had crossed before.** `discover_and_build_score_fn()`
+validates the agent's code against **fold A** only (`PRODUCTION_FOLDS['A']`, train
+04/08-04/14). `evaluate_candidate()` afterwards runs that same code against **fold B**
+(train 04/08-04/21, *twice* the training data) and against the unbiased log. Code whose
+SGD stays numerically stable on A can overflow on B, return an empty score array, and
+`IndexError`.
+
+The resulting `RuntimeError` propagated straight out of `make_discovery_iteration_fn`'s
+`_fn`. Consequences, all of which V-12 exists to prevent:
+- no ledger row written for the candidate at all;
+- the champion floor never updated (V-21's safety property silently skipped);
+- the whole outer loop dead.
+
+V-12 ("repair paths fire and the run continues: syntax error, timeout, OOM") was verified
+at **build** time — `discovery` retries and repairs there. Nothing covered a candidate
+that builds clean and then dies on a *later* fold. That is precisely the path where
+genuinely new agent-authored code runs, so it is the path that most needed it.
+
+**Fix.** `model_runner.AgentCodeFoldError` carries `code_runner.classify_error()`'s
+category through the raise (a bare `RuntimeError` would have collapsed V-12's four-way
+classification at this seam). `make_discovery_iteration_fn` catches it and writes a normal
+`error_category` ledger row with `accepted=False`, `h_select`/`val_primary` `None`, the
+stderr tail preserved in `proposal_json` so the failure is diagnosable from the ledger
+alone, and the champion untouched — structurally identical to the existing
+"never runnable after repairs" branch. **A candidate blowing up on a later fold is the
+candidate's failure, not the pipeline's**, and belongs in the ledger like any other losing
+candidate.
+
+**Verification — against the real thing, not a mock.** Two new regression tests
+(`test_candidate_that_dies_on_a_later_fold_is_logged_not_crashed`,
+`test_agent_code_fold_error_carries_its_category`), and the previously-failing slow test
+re-run live: it passed, and the live model **again** produced fold-B-diverging code —
+`degraded=False provider=deepseek_maas error_category=runtime_error h_select=None
+accepted=False`. Two consecutive live runs hit the same divergence, so this was never a
+one-off flake; it was a reproducible hole that only the bigger fold could expose.
+
+**Does this change this ticket's headline result?** No. #17's candidate scored
+`h_select=0.5529` vs the `fm` floor's `0.6069` in a run that completed cleanly with
+`error_category='none'`. The negative result is unchanged. What changed is that the
+*failure* mode is now survivable and logged instead of fatal.

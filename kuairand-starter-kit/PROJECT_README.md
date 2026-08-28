@@ -71,6 +71,12 @@ This build reports its misses in the same place as its wins:
   session-scoped search beat it by ε, so nothing replaced it — which is the
   champion floor working as designed (V-21): the submission is provably no worse
   than the baseline.
+- **A real crash-path gap in the agent loop, found late.** Agent-authored code was
+  validated on one fold and then run on a larger one; code that converged on the
+  small fold could diverge on the big one and take the whole outer loop down with
+  it, bypassing the very contract (V-12) meant to prevent that. Found by running
+  the slow suite rather than citing it, fixed, and regression-tested against a
+  real live run that reproduced the divergence — issue `#17`'s follow-up.
 - **One factual error in our own build log, found and corrected.** An apparent
   second provider key was a `.env.example` comment that `python-dotenv` parsed as
   a value, and it had caused a real misdiagnosis. Corrected in place with the

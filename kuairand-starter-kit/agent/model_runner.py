@@ -81,6 +81,27 @@ def build_fold_script(agent_code, data_dir, train_window, score_window, seed, ou
     return header + agent_code + footer
 
 
+class AgentCodeFoldError(RuntimeError):
+    """Agent 产出的代码在**某一折**上跑挂了。
+
+    为什么需要一个专门的异常类型而不是裸 `RuntimeError`：discovery 只在 **fold A**
+    (`PRODUCTION_FOLDS['A']`, train 04/08-04/14) 上验证过候选代码能跑通，但
+    `evaluate_candidate()` 之后还要在 **fold B** (train 04/08-04/21，两倍的训练数据)
+    和 unbiased log 上再跑。在 A 上收敛的代码完全可能在 B 上数值发散——真实踩到过：
+    `overflow encountered in multiply` -> 空的 scores 数组 -> `IndexError`。
+
+    这个异常沿着 `evaluate_candidate()` 一路冒泡出去，会**绕过** V-12 的
+    "runs, doesn't crash" 契约：champion floor 不更新、ledger 一行都不写、整个外层
+    迭代直接崩掉。调用方要能把它和"我们自己的 bug"区分开，才能把它降级成一条
+    `error_category` 行，所以带上 `.error_category`（code_runner.classify_error() 的
+    输出，词表和 ledger SCHEMA 一致）。
+    """
+
+    def __init__(self, message, error_category='runtime_error'):
+        super().__init__(message)
+        self.error_category = error_category
+
+
 def run_fold(agent_code, data_dir, train_window, score_window, seed=0, need_unbiased=False,
              timeout=None):
     """跑一折。成功返回 `(out_dict, 'none', RunResult)`；失败返回
@@ -166,7 +187,8 @@ def score_submission_rows(agent_code, data_dir, train_window, target_rows, timeo
         result = code_runner.run_script(script, timeout=timeout)
         cat = code_runner.classify_error(result)
         if cat != 'none':
-            raise RuntimeError(f"submission scoring failed ({cat}): {result.stderr[-2000:]}")
+            raise AgentCodeFoldError(
+                f"submission scoring failed ({cat}): {result.stderr[-2000:]}", cat)
         with open(out_path) as fh:
             out = json.load(fh)
         return np.asarray(out['scores'], dtype=np.float64)
@@ -187,7 +209,10 @@ def make_score_fn(agent_code, data_dir, timeout=None):
                                      (score_rows[0][0], score_rows[-1][0]),
                                      seed=seed, need_unbiased=True, timeout=timeout)
         if cat != 'none':
-            raise RuntimeError(f"agent model fold failed ({cat}): {result.stderr[-2000:]}")
+            # 带上分类，让上层能把它降级成一条 error_category 账本行而不是崩掉整个
+            # 迭代——discovery 只在 fold A 上验证过这段代码，fold B 的数据量是两倍。
+            raise AgentCodeFoldError(
+                f"agent model fold failed ({cat}): {result.stderr[-2000:]}", cat)
         scores = np.asarray(out['scores'], dtype=np.float64)
         unbiased_primary = None
         if out.get('unbiased_scores') is not None:

@@ -5,7 +5,7 @@
     {
       "rule": "1. Commit after every completed block",
       "pass": true,
-      "detail": "every block ticket #10-#18 appears in git log; 11 commits, missing=none"
+      "detail": "every block ticket #10-#18 appears in git log; 12 commits, missing=none"
     },
     {
       "rule": "2. Never cut: firewall / veto / checkers / run logs",

@@ -40,6 +40,30 @@ dependency chain is:
 
 ---
 
+## Verification sweep — 28 Aug (post-P3 review of everything above)
+
+Everything claimed in this checklist was re-checked against the repo rather than taken on
+trust. **Full suite green: 149 fast + 19 slow = 168/168, 0 failures**, run against the
+current code (not a cited earlier run). Independently re-run, not just re-read:
+`submit.py --check --split test` → 170,588 rows aligned; `--score --split valid` →
+**GAUC 0.6691 | nDCG@5 0.5367 | primary 0.6029**, reproducing Block 10's V-9 numbers
+exactly.
+
+Three things the sweep changed, none of them cosmetic:
+
+1. **A real bug in the agent loop (V-12).** Running the *slow* suite — rather than citing
+   the last time it ran — surfaced a candidate that survived fold A and diverged on fold B,
+   crashing the whole outer iteration instead of being logged. Fixed and regression-tested
+   against a real live run that reproduced it. See P2 Block 5's V-12 line.
+2. **A wrong claim in this checklist, corrected.** The "second provider key" noted in
+   Block 8 never existed. See P2 Block 6's correction block.
+3. **The 7 standing rules below, verified mechanically** instead of left unticked.
+
+Still open and genuinely un-closable here: the **webinar** (P0 — operator-only) and #17's
+**measured gain** (a real negative research result, not a build gap).
+
+---
+
 ## Standing rules — true in every phase
 
 > **All seven verified mechanically, 28 Aug — `audit_standing_rules.py` → `standing_rules_audit.json`, 7/7 PASS.**
@@ -291,6 +315,22 @@ not on every item being green.**
 - [x] **Resume works:** real `SIGKILL` mid-run → resume → checkpoint continues, not cold,
       carried-over wall-clock is correct — **V-11** (`test_chassis_kill_mid_run_then_resume`)
 - [x] Repair paths fire and the run continues: forced syntax error, timeout, OOM — **V-12**
+      ⚠️ **Gap found and fixed 28 Aug, by actually running the slow suite.** V-12's coverage
+      stopped at **build** time: `discover_and_build_score_fn()` validates the agent's code
+      on **fold A** only (train 04/08–04/14), but `evaluate_candidate()` then runs that same
+      code on **fold B** (train 04/08–04/21 — *twice* the data) and on the unbiased log. Code
+      that converges on A can diverge on B. Observed for real, twice in a row, on live
+      provider runs: `overflow encountered in multiply` → empty score array → `IndexError`.
+      The resulting `RuntimeError` propagated straight out of the iteration function — **no
+      ledger row, champion floor untouched, whole outer loop dead** — i.e. the exact contract
+      V-12 claims to hold was bypassed on the one path where genuinely new code runs.
+      **Fixed:** `model_runner.AgentCodeFoldError` carries `code_runner.classify_error()`'s
+      category through the raise; `make_discovery_iteration_fn` catches it and records a
+      normal `error_category` ledger row with the champion untouched — the same shape as the
+      existing "never runnable after repairs" branch. A candidate blowing up on a later fold
+      is the *candidate's* failure, not the pipeline's. 2 regression tests
+      (`tests/test_discovery.py`), and the previously-failing slow test now passes against a
+      **real** live run that reproduced the same divergence.
 - [x] Budget hard stop at 50 iterations / 6 h, with **2 reserved submission iterations** that
       survive an artificially exhausted refinement phase — **V-10**. ⚠️ 50/6h is a
       **planning assumption** (PDF: "Compute budget: TBD"), not a confirmed fact —

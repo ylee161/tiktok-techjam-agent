@@ -437,6 +437,71 @@ def test_make_discovery_iteration_fn_logs_failure_row_when_never_runnable(monkey
     assert rows[0]['accepted'] is False
 
 
+def test_candidate_that_dies_on_a_later_fold_is_logged_not_crashed(monkeypatch, tmp_path):
+    """Regression test for a real failure caught by the slow suite on 28 Aug.
+
+    `discover_and_build_score_fn()` only ever validates the agent's code on **fold A**
+    (`PRODUCTION_FOLDS['A']`, train 04/08-04/14). `evaluate_candidate()` then runs that
+    same code on **fold B** (train 04/08-04/21 -- twice the data) and on the unbiased
+    log. Code that converges on A can diverge on B; the observed case was
+    `overflow encountered in multiply` -> an empty score array -> `IndexError`.
+
+    Before the fix that `AgentCodeFoldError` propagated straight out of the iteration
+    function: no ledger row, champion floor untouched, whole outer loop dead -- V-12's
+    "runs, doesn't crash" contract bypassed entirely, because V-12's coverage stopped at
+    build time. A candidate blowing up on a later fold is the *candidate's* failure, not
+    the pipeline's, and must be recorded like any other losing candidate.
+    """
+    from agent import run_iteration as RI
+    from agent import model_runner as MR
+    import ledger as _ledger
+
+    monkeypatch.setattr(discovery, 'discover_and_build_score_fn', lambda *a, **kw: {
+        'score_fn': object(), 'code': 'C', 'description': 'diverges on the bigger fold',
+        'trace': [{'type': 'hypothesis', 'text': 'x'}], 'degraded': False,
+        'provider': 'mock', 'tokens_in': 7, 'tokens_out': 9, 'error_category': 'none'})
+
+    def _boom(data_dir, **kw):
+        raise MR.AgentCodeFoldError(
+            "agent model fold failed (runtime_error): overflow encountered in multiply "
+            "... IndexError: tuple index out of range", 'runtime_error')
+    monkeypatch.setattr(harness, 'evaluate_candidate', _boom)
+
+    ledger_path = str(tmp_path / 'ledger.jsonl')
+    fn = RI.make_discovery_iteration_fn('fake_data_dir', router=object(),
+                                         seed_hypothesis=SEED_HYPOTHESIS,
+                                         ledger_path=ledger_path)
+    state = {'champion_run_id': '0', 'champion_h_B': 0.60, 'champion_val_primary': 0.60,
+             'champion_unbiased': 0.5, 'outer_iteration': 1}
+
+    row = fn(state)   # must NOT raise
+
+    assert row['error_category'] == 'runtime_error'
+    assert row['accepted'] is False
+    assert row['h_select'] is None and row['val_primary'] is None
+    # champion floor survives untouched -- the whole point of V-21
+    assert state['champion_run_id'] == '0'
+    assert state['champion_val_primary'] == pytest.approx(0.60)
+
+    rows = _ledger.read_all(ledger_path)
+    assert len(rows) == 1
+    assert rows[0]['error_category'] == 'runtime_error'
+    assert rows[0]['accepted'] is False
+    # the stderr tail is kept so the failure is diagnosable from the ledger alone
+    assert 'overflow' in json.dumps(rows[0]['proposal_json'])
+
+
+def test_agent_code_fold_error_carries_its_category():
+    """The category has to survive the raise, or the caller can only ever log a
+    generic 'runtime_error' and V-12's four-way classification is lost at this seam.
+    """
+    from agent import model_runner as MR
+    for cat in ('syntax_error', 'timeout', 'oom', 'runtime_error'):
+        e = MR.AgentCodeFoldError('x', cat)
+        assert e.error_category == cat
+        assert isinstance(e, RuntimeError)   # stays catchable by existing handlers
+
+
 # --------------------------------------------------------------------- real end-to-end (slow)
 @pytest.mark.slow
 def test_discovery_end_to_end_real_or_skip(data_dir, tmp_path):

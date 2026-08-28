@@ -69,6 +69,28 @@ were needed to get one clean end-to-end pass; issue #17 has the full list of
 infra bugs found and fixed along the way (none of which changed the candidate's
 actual score).
 
+### One more gap, found by running the slow suite rather than trusting it
+
+V-12 promises that a bad candidate is repaired-or-logged and the run continues. It was
+verified at **build** time: `discovery` retries and repairs there. But the agent's code is
+validated on **fold A** only (train 04/08-04/14), while `evaluate_candidate()` afterwards
+runs it on **fold B** -- *twice* the training data -- and on the unbiased log. Code whose
+SGD is stable on A can overflow on B. Observed live, twice in a row:
+`overflow encountered in multiply` -> empty score array -> `IndexError`. The exception
+propagated out of the iteration function, so: no ledger row, champion floor skipped, outer
+loop dead -- the exact contract V-12 claims, bypassed on the one path where genuinely new
+agent-authored code runs.
+
+Fixed by making the failure typed (`model_runner.AgentCodeFoldError`, carrying
+`classify_error()`'s category so V-12's four-way classification survives the raise) and
+recording it as an ordinary `error_category` ledger row with the champion untouched. **A
+candidate blowing up on a later fold is the candidate's failure, not the pipeline's.** The
+previously-failing slow test now passes against a real live run that reproduced the same
+divergence -- verified against the real thing, not a mock.
+
+It is worth being plain about how this was found: by running the slow suite instead of
+citing the last time it was run. Every other test in this repo was green.
+
 ## The final run (ticket #18)
 
 Real run, `run_final_p3_block10_result.json`: 2 live outer iterations + 2 reserved

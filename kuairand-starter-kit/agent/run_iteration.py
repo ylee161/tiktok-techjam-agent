@@ -6,6 +6,7 @@
 run + hypothesis -> 新 run_id -> ledger 行 -> champion 更新）不因此改变。
 """
 import itertools
+import logging
 import sys
 from pathlib import Path
 
@@ -13,7 +14,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import harness  # noqa: E402
 import ledger as _ledger  # noqa: E402
 
-from agent import loop_guard  # noqa: E402
+from agent import loop_guard, model_runner  # noqa: E402
+
+logger = logging.getLogger(__name__)
 
 # #15 验收条款里的 "stubbed/fixture hypothesis"：循环喂 harness.py 里*已经实现*的
 # feature variant。censored_watch_time_head / listwise / sequence_head（solution.py
@@ -229,13 +232,43 @@ def make_discovery_iteration_fn(data_dir, router, seed_hypothesis, ledger_path=N
                     'trace': built['trace'], 'discovery_code': built['code'],
                     '_already_logged': bool(ledger_path)}
 
-        result = harness.evaluate_candidate(
-            data_dir, variant='agent_censored_head', fold_scheme='production',
-            score_fn=built['score_fn'], champion_h_B=state.get('champion_h_B'),
-            champion_unbiased=state.get('champion_unbiased'), run_id=run_id,
-            parent_run_id=parent_run_id, phase='DISCOVERY', iteration=iteration,
-            hypothesis=built['description'], tokens_in=built['tokens_in'],
-            tokens_out=built['tokens_out'], ledger_path=ledger_path, **eval_kwargs)
+        try:
+            result = harness.evaluate_candidate(
+                data_dir, variant='agent_censored_head', fold_scheme='production',
+                score_fn=built['score_fn'], champion_h_B=state.get('champion_h_B'),
+                champion_unbiased=state.get('champion_unbiased'), run_id=run_id,
+                parent_run_id=parent_run_id, phase='DISCOVERY', iteration=iteration,
+                hypothesis=built['description'], tokens_in=built['tokens_in'],
+                tokens_out=built['tokens_out'], ledger_path=ledger_path, **eval_kwargs)
+        except model_runner.AgentCodeFoldError as e:
+            # discovery 只在 **fold A** 上验证过这段代码跑得通；evaluate_candidate()
+            # 还要在 fold B（两倍训练数据）和 unbiased log 上再跑它。在 A 上收敛
+            # 不代表在 B 上收敛——真实踩到过：`overflow encountered in multiply`
+            # 之后 predict_unbiased 返回空数组，IndexError。
+            #
+            # 这一支之前不存在，异常直接冒泡出 `_fn`，把整个外层迭代打崩：champion
+            # floor 不更新、ledger 一行不写、V-12 的 "runs, doesn't crash" 契约被
+            # 完全绕过。**"代码在某一折上跑挂了"是候选自己的失败，不是流水线的失败**
+            # ——和上面 `score_fn is None` 那一支同样处理：记一行带 error_category
+            # 的账，champion 原封不动，循环继续。
+            logger.warning("agent candidate failed on a later fold (%s): %s",
+                            e.error_category, e)
+            row = _ledger.make_row(
+                run_id=run_id, parent_run_id=parent_run_id, phase='DISCOVERY',
+                iteration=iteration, hypothesis=built['description'],
+                proposal_json={'trace': built['trace'], 'variant': 'agent_censored_head',
+                                'code': built['code'], 'fold_failure': str(e)[-2000:]},
+                tokens_in=built['tokens_in'], tokens_out=built['tokens_out'],
+                error_category=e.error_category, accepted=False)
+            if ledger_path:
+                _ledger.append(ledger_path, row)
+            return {'run_id': run_id, 'parent_run_id': parent_run_id, 'phase': 'DISCOVERY',
+                    'iteration': iteration, 'hypothesis': built['description'],
+                    'h_select': None, 'val_primary': None, 'veto': None, 'accepted': False,
+                    'converged': False, 'error_category': e.error_category,
+                    'llm_degraded': built['degraded'], 'llm_provider': built['provider'],
+                    'trace': built['trace'], 'discovery_code': built['code'],
+                    '_already_logged': bool(ledger_path)}
 
         replace = (
             result['veto'] is not True
